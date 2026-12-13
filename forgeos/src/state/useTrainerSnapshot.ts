@@ -1,3 +1,4 @@
+import { localDateKey } from '../lib/dateKey';
 import { useMemo } from 'react';
 import type { TrainerSnapshot } from '../lib/trainer/context';
 import { useUser } from './userStore';
@@ -49,8 +50,8 @@ export function useTrainerSnapshot(): TrainerSnapshot {
       ? computeReadiness(latest, priorRhr.length >= 3 ? median(priorRhr) : undefined)
       : null;
 
-    const todayKey = new Date().toISOString().slice(0, 10);
-    const today = foodLog.filter((e) => e.date.slice(0, 10) === todayKey);
+    const todayKey = localDateKey();
+    const today = foodLog.filter((e) => localDateKey(new Date(e.date)) === todayKey);
 
     // First name only — never the full name the profile may hold.
     const firstName = profile?.name?.trim().split(/\s+/)[0];

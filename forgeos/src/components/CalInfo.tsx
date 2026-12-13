@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { Card, SectionTitle } from './ui';
 import type { FoodEntry, MacroTargets, UserProfile } from '../types';
 import {
-  KCAL_PER_G, KCAL_PER_KG_FAT, MEAL_SLOT_LABEL, bySlot, energyBalance, gramsFor, lastDays, macroSplit,
+  KCAL_PER_G, KCAL_PER_KG_FAT, dayKey, MEAL_SLOT_LABEL, bySlot, energyBalance, gramsFor, lastDays, macroSplit,
   proteinDense, remaining, sugarCheck, sumEntries, topSources, weekSummary, type MealSlot,
 } from '../lib/calInfo';
 
@@ -22,7 +22,7 @@ const weekday = (key: string) => new Date(`${key}T12:00:00Z`).toLocaleDateString
  */
 export function CalInfo({ log, today, macros, profile }: { log: readonly FoodEntry[]; today: string; macros: MacroTargets; profile: UserProfile | null }) {
   const t = useT();
-  const todays = useMemo(() => log.filter((e) => e.date.slice(0, 10) === today), [log, today]);
+  const todays = useMemo(() => log.filter((e) => dayKey(e.date) === today), [log, today]);
   const totals = useMemo(() => sumEntries(todays), [todays]);
   const left = remaining(totals, macros);
   const split = macroSplit(totals);

@@ -1,13 +1,14 @@
 import { CORE_RECIPES } from './core';
 import { EXTRA_MEALS } from './extra-meals';
 import { EXTRA_FUEL } from './extra-fuel';
+import { FRESH_RECIPES } from './fresh';
 import type { Goal } from '../../types';
 import type { MealType, Recipe, RecipeTag } from './types';
 
 export * from './types';
 
-/** The whole cookbook — 100+ dishes, every one with a real method. */
-export const RECIPES: Recipe[] = [...CORE_RECIPES, ...EXTRA_MEALS, ...EXTRA_FUEL];
+/** The whole cookbook — 130+ dishes, every one with a real method. */
+export const RECIPES: Recipe[] = [...CORE_RECIPES, ...EXTRA_MEALS, ...EXTRA_FUEL, ...FRESH_RECIPES];
 
 export const recipeById = (id: string): Recipe | undefined => RECIPES.find((r) => r.id === id);
 

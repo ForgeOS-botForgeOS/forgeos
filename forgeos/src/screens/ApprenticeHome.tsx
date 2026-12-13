@@ -1,3 +1,4 @@
+import { localDateKey } from '../lib/dateKey';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Dumbbell, Apple, Droplets, Scale, Check, Play, GraduationCap } from 'lucide-react';
@@ -33,13 +34,13 @@ export default function ApprenticeHome() {
   const water = useNutrition((s) => s.todaysWaterMl());
   const weeklyGoal = useSettings((s) => s.weeklyGoal);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDateKey();
   const kcal = useMemo(
-    () => rawLog.filter((e) => e.date.slice(0, 10) === today).reduce((a, e) => a + e.calories, 0),
+    () => rawLog.filter((e) => localDateKey(new Date(e.date)) === today).reduce((a, e) => a + e.calories, 0),
     [rawLog, today],
   );
   const done = useMemo(() => sessionsThisWeek(history.map((w) => w.date)), [history]);
-  const trainedToday = useMemo(() => history.some((w) => w.date.slice(0, 10) === today), [history, today]);
+  const trainedToday = useMemo(() => history.some((w) => localDateKey(new Date(w.date)) === today), [history, today]);
   const weighedInThisWeek = useMemo(() => {
     const from = weekStart().getTime();
     return weighIns.some((w) => new Date(w.date).getTime() >= from);

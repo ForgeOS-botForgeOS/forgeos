@@ -1,3 +1,4 @@
+import { localDateKey } from '../lib/dateKey';
 import { useMemo, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Flame, TrendingUp, Lightbulb, ChevronRight, Watch, Moon, Footprints, MessageCircle } from 'lucide-react';
@@ -36,9 +37,9 @@ export default function Home() {
   // returns a cached reference and the dashboard updates immediately.
   const rawLog = useNutrition((s) => s.log);
   const totals = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDateKey();
     return rawLog
-      .filter((e) => e.date.slice(0, 10) === today)
+      .filter((e) => localDateKey(new Date(e.date)) === today)
       .reduce(
         (a, e) => ({ calories: a.calories + e.calories, proteinG: a.proteinG + e.proteinG, carbsG: a.carbsG + e.carbsG, fatG: a.fatG + e.fatG, sugarG: a.sugarG + e.sugarG }),
         { calories: 0, proteinG: 0, carbsG: 0, fatG: 0, sugarG: 0 },
@@ -530,5 +531,5 @@ function MacroBar({ label, value, max, unit, color }: { label: string; value: nu
 }
 
 function isToday(iso: string) {
-  return iso.slice(0, 10) === new Date().toISOString().slice(0, 10);
+  return localDateKey(new Date(iso)) === localDateKey();
 }

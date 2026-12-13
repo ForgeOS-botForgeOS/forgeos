@@ -343,6 +343,12 @@ export interface MarketplaceRoutine {
 }
 
 // ---- Nutrition ----
+/** The four parts of a food diary day. */
+export type MealKey = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+
+/** [kcal, protein g, carbs g, fat g, sugar g] per 100 g (or 100 ml). */
+export type Per100 = [number, number, number, number, number];
+
 export interface FoodEntry {
   id: string;
   name: string;
@@ -352,8 +358,16 @@ export interface FoodEntry {
   fatG: number;
   sugarG: number;
   date: string;
-  source: 'manual' | 'scan';
+  source: 'manual' | 'scan' | 'search' | 'recipe' | 'plan';
   confidence?: number;
+  /** Which meal it belongs to. Older entries have none and are placed by their time. */
+  meal?: MealKey;
+  /** The amount eaten, when it was weighed: lets the amount be edited later. */
+  grams?: number;
+  /** "1 egg (50 g)", "1.5 portions" — what the user picked, shown in the diary. */
+  portion?: string;
+  /** Macros per 100 g, so a changed amount re-scales exactly. */
+  per100?: Per100;
 }
 
 export interface FoodItem {

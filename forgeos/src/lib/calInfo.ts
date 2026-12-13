@@ -1,3 +1,4 @@
+import { localDateKey } from './dateKey';
 import type { FoodEntry, MacroTargets } from '../types';
 import { FOOD_TABLE } from '../data/foodTable';
 
@@ -17,7 +18,8 @@ export interface Totals { calories: number; proteinG: number; carbsG: number; fa
 
 const ZERO: Totals = { calories: 0, proteinG: 0, carbsG: 0, fatG: 0, sugarG: 0 };
 
-export const dayKey = (iso: string) => iso.slice(0, 10);
+/** The LOCAL calendar day of an entry (the UTC day was yesterday for late-night food). */
+export const dayKey = (iso: string) => localDateKey(new Date(iso));
 
 export function sumEntries(entries: readonly FoodEntry[]): Totals {
   return entries.reduce<Totals>((a, e) => ({

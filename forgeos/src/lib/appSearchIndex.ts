@@ -42,6 +42,8 @@ export const PLACES: readonly PlaceDef[] = [
   // --- nutrition ---
   { id: 'cookbook', kind: 'place', titleKey: 'search.cookbook', whereKey: 'search.cookbook.at', route: '/cookbook', keywords: ['recipes', 'recepty', 'kucharka', 'cook', 'varit', 'meals'] },
   { id: 'nutritionPlan', kind: 'place', titleKey: 'search.nutritionPlan', whereKey: 'search.nutritionPlan.at', route: '/nutrition-plan', keywords: ['diet', 'dieta', 'jedalnicek', 'macros', 'makra', 'cut', 'bulk'] },
+  { id: 'meal-plan', kind: 'place', titleKey: 'search.mealPlan', whereKey: 'search.mealPlan.at', route: '/nutrition', keywords: ['meal plan', 'plan', 'jedalnicek', 'jedálniček', 'week', 'tyzden', 'shopping', 'nakup'] },
+  { id: 'my-foods', kind: 'place', titleKey: 'search.myFoods', whereKey: 'search.myFoods.at', route: '/nutrition', keywords: ['custom food', 'label', 'obal', 'vlastne', 'recipe builder', 'my recipes', 'moje recepty'] },
   { id: 'scan', kind: 'place', titleKey: 'search.scan', whereKey: 'search.scan.at', route: '/nutrition', keywords: ['photo', 'foto', 'camera', 'kamera', 'barcode', 'ciarovy kod', 'scanner', 'skener'] },
 
   // --- rewards ---
