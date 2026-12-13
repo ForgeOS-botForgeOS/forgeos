@@ -1,5 +1,5 @@
-import type { WorkoutWrap } from './workoutWrap';
 import type { Recap, RecapSection } from './wrapRecap';
+import { type CardLook, type Ctx, ellipsis, fit, pageFonts, paintGradient, roundRect, spaced, tile, wrapText } from './canvasKit';
 
 // The Wrap's recap page as a 1080x1920 story image, in the archetype's own
 // colours (the monthly card uses the theme instead). It draws the same Recap
@@ -16,10 +16,10 @@ let MONO = 'ui-monospace, monospace';
 const SECTIONS_TOP_MIN = 960;
 const SECTIONS_BOTTOM = 1780;
 
-type Ctx = CanvasRenderingContext2D;
 interface Block { h: number; draw: (ctx: Ctx, x: number, y: number, w: number) => void }
 
-export function generateWrapCard(wrap: WorkoutWrap, recap: Recap): string {
+/** `look` = the palette and a seed: a workout's, the month's or anything with a Recap. */
+export function generateWrapCard(look: CardLook, recap: Recap): string {
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -31,8 +31,8 @@ export function generateWrapCard(wrap: WorkoutWrap, recap: Recap): string {
   layer.height = H;
   const ctx = layer.getContext('2d');
   if (!base || !ctx) return '';
-  readPageFonts();
-  paintBackground(base, wrap);
+  ({ sans: SANS, mono: MONO } = pageFonts());
+  paintGradient(base, look, W, H);
 
   let y = drawHeader(ctx, recap);
   y = drawBig(ctx, recap, y + 36);
@@ -59,37 +59,6 @@ export function generateWrapCard(wrap: WorkoutWrap, recap: Recap): string {
   base.font = `600 32px ${SANS}`;
   base.fillText(recap.footer, W / 2, H - 64);
   return canvas.toDataURL('image/png');
-}
-
-function readPageFonts() {
-  try {
-    SANS = getComputedStyle(document.body).fontFamily || SANS;
-    const probe = document.createElement('span');
-    probe.className = 'font-mono';
-    document.body.appendChild(probe);
-    MONO = getComputedStyle(probe).fontFamily || MONO;
-    probe.remove();
-  } catch { /* keep the defaults */ }
-}
-
-function paintBackground(ctx: Ctx, wrap: WorkoutWrap) {
-  const bg = ctx.createLinearGradient(0, 0, W * 0.4, H);
-  bg.addColorStop(0, wrap.palette.from);
-  bg.addColorStop(0.55, wrap.palette.via);
-  bg.addColorStop(1, wrap.palette.to);
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, W, H);
-  // Two soft light blobs, placed by the seed so every card is a little different.
-  const blob = (x: number, y: number, r: number, a: number) => {
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, `rgba(255,255,255,${a})`);
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
-  };
-  const s = wrap.workoutId.length + wrap.variant * 97;
-  blob(200 + (s * 37) % 680, 240 + (s * 53) % 260, 520, 0.22);
-  blob(300 + (s * 71) % 500, 1300 + (s * 29) % 300, 600, 0.1);
 }
 
 function drawHeader(ctx: Ctx, r: Recap): number {
@@ -168,7 +137,7 @@ function layoutRows(sections: RecapSection[], budget: number): Block[][] {
   return kept;
 }
 
-const isHalf = (s: RecapSection) => s.kind === 'top' || s.kind === 'versus' || s.kind === 'comeback' || s.kind === 'cardio';
+const isHalf = (s: RecapSection) => s.kind === 'top' || s.kind === 'versus' || s.kind === 'comeback' || s.kind === 'cardio' || s.kind === 'fact';
 
 function block(s: RecapSection): Block {
   const label = (ctx: Ctx, x: number, y: number, w: number) => {
@@ -180,6 +149,7 @@ function block(s: RecapSection): Block {
   switch (s.kind) {
     case 'comeback':
     case 'cardio':
+    case 'fact':
       return {
         h: 160,
         draw(ctx, x, y, w) {
@@ -276,63 +246,3 @@ function block(s: RecapSection): Block {
   }
 }
 
-function tile(ctx: Ctx, x: number, y: number, w: number, h: number, a = 0.12) {
-  ctx.fillStyle = `rgba(255,255,255,${a})`;
-  roundRect(ctx, x, y, w, h, 36);
-}
-
-function roundRect(ctx: Ctx, x: number, y: number, rw: number, rh: number, r: number) {
-  const rr = Math.min(r, rw / 2, rh / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + rr, y);
-  ctx.arcTo(x + rw, y, x + rw, y + rh, rr);
-  ctx.arcTo(x + rw, y + rh, x, y + rh, rr);
-  ctx.arcTo(x, y + rh, x, y, rr);
-  ctx.arcTo(x, y, x + rw, y, rr);
-  ctx.closePath();
-  ctx.fill();
-}
-
-const spaced = (s: string) => s.split('').join(' ');
-
-/** Largest font size (down to 60% of `size`) at which `str` fits in `maxW`. */
-function fit(ctx: Ctx, str: string, size: number, maxW: number, family: string, weight: number): number {
-  let px = size;
-  ctx.font = `${weight} ${px}px ${family}`;
-  while (px > size * 0.6 && ctx.measureText(str).width > maxW) {
-    px -= 4;
-    ctx.font = `${weight} ${px}px ${family}`;
-  }
-  return px;
-}
-
-function ellipsis(ctx: Ctx, str: string, x: number, y: number, maxW: number) {
-  let s = str;
-  if (ctx.measureText(s).width > maxW) {
-    while (s.length > 1 && ctx.measureText(`${s}…`).width > maxW) s = s.slice(0, -1);
-    s = `${s.trimEnd()}…`;
-  }
-  ctx.fillText(s, x, y);
-}
-
-/** Draws up to `maxLines` lines from baseline `y`; returns the baseline after the last one. */
-function wrapText(ctx: Ctx, str: string, x: number, y: number, maxW: number, lineH: number, maxLines: number, align: CanvasTextAlign = 'center'): number {
-  ctx.textAlign = align;
-  const words = str.split(' ');
-  const lines: string[] = [];
-  let cur = '';
-  for (const word of words) {
-    const next = cur ? `${cur} ${word}` : word;
-    if (ctx.measureText(next).width > maxW && cur) {
-      lines.push(cur);
-      cur = word;
-    } else cur = next;
-  }
-  if (cur) lines.push(cur);
-  const shown = lines.slice(0, maxLines);
-  shown.forEach((l, i) => {
-    if (i === maxLines - 1 && lines.length > maxLines) ellipsis(ctx, `${l} ${lines.slice(maxLines).join(' ')}`, x, y + i * lineH, maxW);
-    else ctx.fillText(l, x, y + i * lineH);
-  });
-  return y + (shown.length - 1) * lineH + lineH;
-}

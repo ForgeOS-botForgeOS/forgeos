@@ -2,6 +2,7 @@ import type { MuscleGroup, PR, Workout } from '../types';
 import { exerciseById } from '../data/exercises';
 import { e1rm } from './fitness';
 import { localDateKey } from './dateKey';
+import { paletteFromHues, type WrapPalette } from './wrapPalettes';
 
 // One workout as a story, Spotify-Wrapped style. Pure: everything the Wrap
 // screen shows is decided here, so each archetype and edge case is testable.
@@ -47,7 +48,7 @@ export interface WorkoutWrap {
   versus?: { deltaPct: number; history: number[] }; // oldest → this session
   equivalent?: { key: EquivalentKey; count: number };
   cardio?: { machine: string; distanceKm: number; durationMin: number; calories?: number; paceSecPerKm?: number; speedKmh?: number; deltaPct?: number };
-  palette: { from: string; via: string; to: string; glow: string };
+  palette: WrapPalette;
   slides: WrapSlide[];
 }
 
@@ -105,15 +106,7 @@ export function timeOfDay(d: Date): TimeOfDay {
 function paletteFor(arch: WrapArchetype, seed: number): WorkoutWrap['palette'] {
   const shift = (seed % 21) - 10; // ±10° so two PR days are not identical
   const [a, b] = HUES[arch];
-  const h1 = (a + shift + 360) % 360;
-  const h2 = (b + shift + 360) % 360;
-  return {
-    from: `hsl(${h1} 85% 52%)`,
-    // Through the second hue, not their average: gold and magenta must not meet in teal.
-    via: `hsl(${h2} 70% 30%)`,
-    to: `hsl(${h2} 75% 12%)`,
-    glow: `hsl(${h1} 95% 65%)`,
-  };
+  return paletteFromHues(a + shift, b + shift);
 }
 
 /** The best comparison the volume can carry at least once; the seed picks among the top few. */

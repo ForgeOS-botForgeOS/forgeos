@@ -57,6 +57,7 @@ export const PLACES: readonly PlaceDef[] = [
   // --- help & health ---
   { id: 'trainer', kind: 'place', titleKey: 'search.trainer', whereKey: 'search.trainer.at', route: '/trainer', keywords: ['ai', 'coach', 'trener', 'chat', 'ask', 'opytat', 'help', 'pomoc'] },
   { id: 'health', kind: 'place', titleKey: 'search.health', whereKey: 'search.health.at', route: '/health', keywords: ['sleep', 'spanok', 'steps', 'kroky', 'garmin', 'watch', 'hodinky', 'readiness', 'recovery', 'regeneracia'] },
+  { id: 'weekly-wrap', kind: 'place', titleKey: 'search.weeklyWrap', whereKey: 'search.weeklyWrap.at', route: '/weekly-wrap', keywords: ['week', 'týždeň', 'tyzden', 'coach', 'trainer', 'tréner', 'trener', 'report', 'progress', 'pokrok', 'wrap'] },
   { id: 'wrapped', kind: 'place', titleKey: 'search.wrapped', whereKey: 'search.wrapped.at', route: '/wrapped', keywords: ['year', 'rok', 'summary', 'zhrnutie', 'recap'] },
   { id: 'spotify', kind: 'place', titleKey: 'search.spotify', whereKey: 'search.spotify.at', route: '/spotify', keywords: ['music', 'hudba', 'songs', 'playlist'] },
 

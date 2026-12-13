@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { DesignMode, Settings, ThemeId } from '../types';
 import { setHapticsEnabled } from '../lib/haptics';
+import { isWrapPaletteId } from '../lib/wrapPalettes';
 
 interface SettingsState extends Settings {
   set: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
@@ -55,6 +56,7 @@ const DEFAULTS: Settings = {
   // New users are offered it by name on the first-run card (components/Tutorial).
   apprentice: false,
   a11yLargeTargets: false,
+  wrapPalette: 'auto',
 };
 
 export const useSettings = create<SettingsState>()(
@@ -111,6 +113,7 @@ export const useSettings = create<SettingsState>()(
         };
         const merged = { ...current, ...deep(DEFAULTS, p) } as SettingsState;
         merged.designMode = coerceDesign(merged.designMode);
+        if (!isWrapPaletteId(merged.wrapPalette)) merged.wrapPalette = 'auto';
         return merged;
       },
       onRehydrateStorage: () => (state) => {

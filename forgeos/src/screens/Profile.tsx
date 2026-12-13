@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Activity, SlidersHorizontal, Coins, Cloud, History, Sparkles, Zap, Palette, MapPin, RefreshCw, BookOpen, Music, Lock, CalendarDays, LogOut, Languages, Trophy, Bell, Database, HelpCircle, Shield, Globe2, LineChart, Smartphone, Download, Pencil, Watch, Gift, Check, Target, MessageCircle } from 'lucide-react';
+import { Activity, SlidersHorizontal, Coins, Cloud, History, Sparkles, Zap, Palette, MapPin, RefreshCw, BookOpen, Music, Lock, CalendarDays, LogOut, Languages, Trophy, Bell, Database, HelpCircle, Shield, Globe2, LineChart, Smartphone, Download, Pencil, Watch, Gift, Check, Target, MessageCircle, Send } from 'lucide-react';
 import { Screen } from '../components/Screen';
 import { Card, Button, Toggle, Badge, SectionTitle, Pill, Fold } from '../components/ui';
 import { ModeSwitch } from '../components/ModeSwitch';
@@ -545,6 +545,10 @@ export default function Profile() {
         {pendingAchievements > 0
           ? <Badge color="rgb(var(--accent-2))">{t('ach.rowPending', { n: pendingAchievements })}</Badge>
           : <Badge>{t('common.open')}</Badge>}
+      </Card>
+      <Card className="flex items-center justify-between" onClick={() => navigate('/weekly-wrap')}>
+        <div className="flex items-center gap-2"><Send size={16} className="text-muted" /><span className="text-sm">{tr('Weekly wrap: one page for your coach')}</span></div>
+        <Badge>{t('common.open')}</Badge>
       </Card>
       <Card className="flex items-center justify-between" onClick={() => navigate('/wrapped')}>
         <div className="flex items-center gap-2"><Gift size={16} className="text-muted" /><span className="text-sm">{tr('Forge Wrapped: last month\'s recap')}</span></div>

@@ -13,6 +13,9 @@ import { shareWorkout, workoutShareUrl } from '../lib/workoutShare';
 import { Slide } from '../components/wrap/WrapSlides';
 import { WrapRecap } from '../components/wrap/WrapRecap';
 import { ARCH_EMOJI, ARCH_PATTERN, PATTERN_SIZE } from '../components/wrap/wrapStyle';
+import { PalettePicker } from '../components/wrap/PalettePicker';
+import { useSettings } from '../state/settingsStore';
+import { paletteGradient, resolvePalette, type WrapPalette } from '../lib/wrapPalettes';
 import { haptic } from '../lib/haptics';
 import { celebrate, toast } from '../lib/toast';
 import { useLocale, useT } from '../lib/i18n';
@@ -29,13 +32,16 @@ export default function WorkoutWrap() {
   const history = useWorkout((s) => s.history);
   const prs = useWorkout((s) => s.prs);
   const workout = history.find((w) => w.id === id);
-  const wrap = useMemo(() => (workout ? buildWorkoutWrap(workout, history, prs) : null), [workout, history, prs]);
+  const paletteId = useSettings((s) => s.wrapPalette);
+  const base = useMemo(() => (workout ? buildWorkoutWrap(workout, history, prs) : null), [workout, history, prs]);
+  // The archetype's own colours unless a palette was picked (lib/wrapPalettes).
+  const wrap = useMemo(() => (base ? { ...base, palette: resolvePalette(paletteId, base.palette) } : null), [base, paletteId]);
   const close = useCallback(() => navigate(-1), [navigate]);
 
   const root = typeof document !== 'undefined' ? document.getElementById('phone-root') ?? document.body : null;
   if (!root) return null;
   return createPortal(
-    wrap ? <Story key={wrap.workoutId} wrap={wrap} onClose={close} /> : (
+    wrap && base ? <Story key={wrap.workoutId} wrap={wrap} autoPalette={base.palette} onClose={close} /> : (
       <div className="absolute inset-0 z-[70] grid place-items-center bg-bg p-8 text-center" role="dialog" aria-modal="true" aria-label={t('ww.aria.story')}>
         <div className="space-y-3">
           <p className="text-sm text-muted">{t('ww.notFound')}</p>
@@ -47,7 +53,7 @@ export default function WorkoutWrap() {
   );
 }
 
-function Story({ wrap, onClose }: { wrap: Wrap; onClose: () => void }) {
+function Story({ wrap, autoPalette, onClose }: { wrap: Wrap; autoPalette: WrapPalette; onClose: () => void }) {
   const t = useT();
   const locale = useLocale();
   const reduce = useReducedMotion();
@@ -103,7 +109,7 @@ function Story({ wrap, onClose }: { wrap: Wrap; onClose: () => void }) {
   async function share() {
     if (!workout) return;
     const url = workoutShareUrl(workout);
-    const card = generateWrapCard(wrap, recap);
+    const card = generateWrapCard({ palette: wrap.palette, seed: wrap.workoutId.length + wrap.variant * 97 }, recap);
     if (card) {
       const r = await shareImage(card, cardName, recap.title, `${recap.name}: ${recap.line}\n${url}`);
       if (r === 'cancelled') return;
@@ -115,7 +121,7 @@ function Story({ wrap, onClose }: { wrap: Wrap; onClose: () => void }) {
   }
 
   function saveCard() {
-    const url = generateWrapCard(wrap, recap);
+    const url = generateWrapCard({ palette: wrap.palette, seed: wrap.workoutId.length + wrap.variant * 97 }, recap);
     if (!url) { toast(t('ww.cardError'), 'error'); return; }
     downloadDataUrl(url, cardName);
     haptic('success');
@@ -129,7 +135,7 @@ function Story({ wrap, onClose }: { wrap: Wrap; onClose: () => void }) {
       role="dialog"
       aria-modal="true"
       aria-label={t('ww.aria.story')}
-      style={{ background: `linear-gradient(160deg, ${wrap.palette.from}, ${wrap.palette.via} 55%, ${wrap.palette.to})` }}
+      style={{ background: paletteGradient(wrap.palette) }}
     >
       <div
         aria-hidden="true"
@@ -176,7 +182,7 @@ function Story({ wrap, onClose }: { wrap: Wrap; onClose: () => void }) {
             className={isLast ? 'relative z-20' : ''}
           >
             {slide === 'outro'
-              ? <Outro recap={recap} onShare={share} onCard={saveCard} onReplay={() => { setIndex(0); setProgress(0); }} manualLink={manualLink} canShare={!!workout && (workout.exercises.length > 0 || !!workout.cardio)} />
+              ? <Outro recap={recap} autoPalette={autoPalette} onShare={share} onCard={saveCard} onReplay={() => { setIndex(0); setProgress(0); }} manualLink={manualLink} canShare={!!workout && (workout.exercises.length > 0 || !!workout.cardio)} />
               : <Slide slide={slide} wrap={wrap} dateLabel={dateLabel} />}
           </motion.div>
         </AnimatePresence>
@@ -186,13 +192,17 @@ function Story({ wrap, onClose }: { wrap: Wrap; onClose: () => void }) {
   );
 }
 
-function Outro({ recap, onShare, onCard, onReplay, manualLink, canShare }: {
-  recap: Recap; onShare: () => void; onCard: () => void; onReplay: () => void; manualLink: string | null; canShare: boolean;
+function Outro({ recap, autoPalette, onShare, onCard, onReplay, manualLink, canShare }: {
+  recap: Recap; autoPalette: WrapPalette; onShare: () => void; onCard: () => void; onReplay: () => void; manualLink: string | null; canShare: boolean;
 }) {
   const t = useT();
   return (
     <div className="space-y-3">
       <WrapRecap recap={recap} />
+      <div>
+        <p className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-white/70 text-center">{t('Colours')}</p>
+        <PalettePicker autoPalette={autoPalette} />
+      </div>
       <div className="space-y-2 pt-1">
         {canShare && (
           <button onClick={onShare} className="w-full rounded-2xl bg-white text-black font-bold py-3.5 flex items-center justify-center gap-2 active:scale-[0.98] transition">

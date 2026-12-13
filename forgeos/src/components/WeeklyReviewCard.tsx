@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { X, Brain, TrendingUp, TrendingDown } from 'lucide-react';
 import { Card } from './ui';
@@ -14,6 +15,7 @@ const SEEN_KEY = 'forge-weekly-review-seen';
 // dismissal is remembered per reviewed week.
 export function WeeklyReviewCard() {
   const t = useT();
+  const navigate = useNavigate();
   const tn = useTn();
   const locale = useLocale();
   const history = useWorkout((s) => s.history);
@@ -62,6 +64,7 @@ export function WeeklyReviewCard() {
         </p>
       )}
       <p className="text-sm">{t(review.focusKey)}</p>
+      <button onClick={() => navigate('/weekly-wrap')} className="text-xs font-semibold text-accent">{t('See the whole week, ready for your coach →')}</button>
     </Card>
     </motion.div>
   );

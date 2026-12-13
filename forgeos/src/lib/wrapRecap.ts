@@ -14,7 +14,8 @@ export type RecapSection =
   | { kind: 'prs'; label: string; items: { name: string; value: string }[]; more: number }
   | { kind: 'muscles'; label: string; bars: { name: string; pct: number; detail: string }[] }
   | { kind: 'versus'; label: string; value: string; line: string; history: number[] }
-  | { kind: 'cardio'; label: string; value: string };
+  | { kind: 'cardio'; label: string; value: string }
+  | { kind: 'fact'; label: string; value: string }; // a plain label + value tile (monthly wrap)
 
 export interface Recap {
   kicker: string;

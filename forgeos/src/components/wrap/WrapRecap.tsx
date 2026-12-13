@@ -12,7 +12,7 @@ const pop = (reduce: boolean | null, i: number) => ({
   transition: { type: 'spring' as const, stiffness: 260, damping: 24, delay: reduce ? 0 : 0.08 + i * 0.07 },
 });
 
-const isHalf = (s: RecapSection) => s.kind === 'top' || s.kind === 'versus' || s.kind === 'comeback' || s.kind === 'cardio';
+const isHalf = (s: RecapSection) => s.kind === 'top' || s.kind === 'versus' || s.kind === 'comeback' || s.kind === 'cardio' || s.kind === 'fact';
 
 function Label({ children }: { children: React.ReactNode }) {
   return <p className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-white/70 leading-snug line-clamp-2">{children}</p>;
@@ -55,7 +55,7 @@ export function WrapRecap({ recap }: { recap: Recap }) {
       {half.length > 0 && (
         <div className="grid grid-cols-2 gap-2">
           {half.map((s, i) => (
-            <motion.div key={s.kind} {...pop(reduce, n++)} className={`rounded-2xl bg-white/[0.12] p-3 min-w-0 ${half.length % 2 === 1 && i === half.length - 1 ? 'col-span-2' : ''}`}>
+            <motion.div key={`${s.kind}-${i}`} {...pop(reduce, n++)} className={`rounded-2xl bg-white/[0.12] p-3 min-w-0 ${half.length % 2 === 1 && i === half.length - 1 ? 'col-span-2' : ''}`}>
               <Section s={s} />
             </motion.div>
           ))}
@@ -75,6 +75,7 @@ function Section({ s }: { s: RecapSection }) {
   switch (s.kind) {
     case 'comeback':
     case 'cardio':
+    case 'fact':
       return (
         <>
           <Label>{s.label}</Label>

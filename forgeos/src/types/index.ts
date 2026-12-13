@@ -1,3 +1,4 @@
+import type { WrapPaletteId } from '../lib/wrapPalettes';
 import type { GripPosition } from '../lib/grip';
 // ---- Core domain types for ForgeOS ----
 
@@ -522,6 +523,8 @@ export interface Settings {
    * or long nails, and that is a different problem from being new.
    */
   a11yLargeTargets: boolean;
+  /** Colours of every Wrap (workout, week, month): 'auto' = each wrap's own. */
+  wrapPalette: WrapPaletteId;
 }
 
 // ---- Quotes ----

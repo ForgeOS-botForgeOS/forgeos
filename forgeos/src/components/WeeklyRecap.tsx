@@ -1,6 +1,7 @@
 import { useT } from '../lib/i18n';
 import { useMemo } from 'react';
-import { TrendingUp, Dumbbell, Trophy, Flame } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { TrendingUp, Dumbbell, Trophy, Flame, Send } from 'lucide-react';
 import { Card, SectionTitle } from './ui';
 import { useWorkout } from '../state/workoutStore';
 import { exerciseById } from '../data/exercises';
@@ -9,6 +10,7 @@ import { e1rm } from '../lib/fitness';
 // "Your week in review" — sessions, volume, sets, PRs and best lift this week.
 export function WeeklyRecap() {
   const t = useT();
+  const navigate = useNavigate();
   const history = useWorkout((s) => s.history);
   const prs = useWorkout((s) => s.prs);
 
@@ -51,6 +53,9 @@ export function WeeklyRecap() {
           <span className="text-muted">{recap.sets} {t('working sets')}</span>
           {recap.best && <span>{t('Top lift:')} <b>{recap.best.name}</b> · {recap.best.e1rm}{t('kg e1RM')}</span>}
         </div>
+        <button onClick={() => navigate('/weekly-wrap')} className="w-full rounded-xl bg-accent/15 text-accent font-semibold text-sm py-2.5 flex items-center justify-center gap-2 active:scale-[0.98] transition">
+          <Send size={14} /> {t('Weekly wrap for your coach')}
+        </button>
       </Card>
     </div>
   );

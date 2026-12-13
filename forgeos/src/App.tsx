@@ -23,6 +23,7 @@ import { useSocial } from './state/socialStore';
 import { useWorkout } from './state/workoutStore';
 import { watchGym } from './lib/geo';
 import { tabOrder } from './lib/apprentice';
+import { tabSwipeAllowed } from './lib/swipeGuard';
 import { configureBackgroundSync, drainHealthCache, readHealthConnect } from './lib/healthConnect';
 import { ingestGarminWorkouts } from './lib/garminWorkouts';
 import { checkForApkUpdate } from './lib/appUpdate';
@@ -79,6 +80,7 @@ const ImportProgress = lazy(() => import('./screens/ImportProgress'));
 const AddFriend = lazy(() => import('./screens/AddFriend'));
 const RaceJoin = lazy(() => import('./screens/RaceJoin'));
 const Wrapped = lazy(() => import('./screens/Wrapped'));
+const WeeklyWrap = lazy(() => import('./screens/WeeklyWrap'));
 const WorkoutWrap = lazy(() => import('./screens/WorkoutWrap'));
 
 // Left→right order of the bottom tabs comes from lib/apprentice, so the swipe
@@ -114,9 +116,10 @@ function AppShell() {
       touch.current = null;
       return;
     }
-    const el = e.target as HTMLElement;
-    // Don't hijack swipes on inputs, sliders, or anything opting out.
-    const ok = !el.closest('input, textarea, select, [role="slider"], [data-noswipe]');
+    // Inputs, sliders, sideways-scrolling rows and anything in a sheet or
+    // dialog keep their own swipe (lib/swipeGuard: React bubbles touches out of
+    // portals, which is how the workout's Favourites row switched tabs).
+    const ok = tabSwipeAllowed(e.target as HTMLElement, e.currentTarget, (n) => getComputedStyle(n as unknown as Element).overflowX);
     touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, ok };
   }
 
@@ -371,6 +374,7 @@ export default function App() {
             <Route path="/u" element={<PublicProfile />} />
             <Route path="/quote/:id" element={<QuoteDeepDive />} />
             <Route path="/wrapped" element={<Wrapped />} />
+            <Route path="/weekly-wrap" element={<WeeklyWrap />} />
             <Route path="/wrap/:id" element={<WorkoutWrap />} />
           </Route>
           <Route path="*" element={<Navigate to="/home" replace />} />
