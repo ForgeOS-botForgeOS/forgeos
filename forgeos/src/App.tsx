@@ -24,6 +24,7 @@ import { useWorkout } from './state/workoutStore';
 import { watchGym } from './lib/geo';
 import { tabOrder } from './lib/apprentice';
 import { tabSwipeAllowed } from './lib/swipeGuard';
+import { takeReturnTo } from './lib/accountDeletion';
 import { configureBackgroundSync, drainHealthCache, readHealthConnect } from './lib/healthConnect';
 import { ingestGarminWorkouts } from './lib/garminWorkouts';
 import { checkForApkUpdate } from './lib/appUpdate';
@@ -75,6 +76,7 @@ const PublicProfile = lazy(() => import('./screens/PublicProfile'));
 const Progress = lazy(() => import('./screens/Progress'));
 const Health = lazy(() => import('./screens/Health'));
 const Download = lazy(() => import('./screens/Download'));
+const DeleteAccountPage = lazy(() => import('./screens/DeleteAccountPage'));
 const Trailer = lazy(() => import('./screens/Trailer'));
 const ImportProgress = lazy(() => import('./screens/ImportProgress'));
 const AddFriend = lazy(() => import('./screens/AddFriend'));
@@ -209,6 +211,12 @@ export default function App() {
   // Complete a Spotify login if we just came back from its consent screen.
   useEffect(() => { void handleSpotifyCallback(); }, []);
 
+  // Back from Google sign-in started on the delete-account page: return there.
+  useEffect(() => {
+    const back = takeReturnTo();
+    if (back) window.location.hash = back;
+  }, []);
+
   // Anything that could not be sent last time (no signal, no session) goes now.
   useEffect(() => { void flushFeedbackQueue(); }, []);
 
@@ -335,6 +343,7 @@ export default function App() {
           <Route element={<PublicShell />}>
             <Route path="/onboarding" element={<Onboarding />} />
             <Route path="/download" element={<Download />} />
+            <Route path="/delete-account" element={<DeleteAccountPage />} />
             <Route path="/trailer" element={<Trailer />} />
             <Route path="/add-friend" element={<AddFriend />} />
           </Route>

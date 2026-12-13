@@ -26,7 +26,7 @@
   <body>
     <main>
       <h1>ForgeOS Privacy Policy</h1>
-      <p class="muted">Last updated: 27 September 2026 · Applies to the ForgeOS web app and the ForgeOS Android app.</p>
+      <p class="muted">Last updated: 13 December 2026 · Applies to the ForgeOS web app and the ForgeOS Android app.</p>
 
       <div class="box">
         <p><strong>The short version.</strong> ForgeOS keeps your training, food and health data <strong>on your own device</strong>. There are no ads, no analytics and no tracking of any kind. The app contains no advertising or analytics SDK at all. Data leaves your device only for features you switch on: signing in, syncing with friends, scanning a photo or barcode, or asking the AI trainer. You can export everything and delete everything from inside the app.</p>
@@ -55,6 +55,7 @@
         <tr><td>Barcode scanning and food search</td><td>The barcode number, or the food words you type</td><td>Open Food Facts (and USDA FoodData Central, via our server)</td></tr>
         <tr><td>“Talk to your trainer” (optional, consent screen first)</td><td>Your question plus a summary of your training context: first name, age, sex, height, weight, goal, targets, recent sessions, best lifts, sleep/readiness. Never your email, account id, friend code or gym location</td><td>Groq and/or Google (Gemini), through our own endpoint hosted on Vercel</td></tr>
         <tr><td>Spotify (optional)</td><td>An OAuth login with Spotify; playback control only</td><td>Spotify</td></tr>
+        <tr><td>Reporting a post or a person (optional)</td><td>The reason you picked, the note you write, which post and whose. The person you report is never told who reported them</td><td>Supabase (EU region)</td></tr>
         <tr><td>Feedback (optional)</td><td>The message you write, the screen you were on, the app version and platform</td><td>Supabase (EU region)</td></tr>
         <tr><td>Opening the website or the app</td><td>Your IP address and browser details, as in any web request. The app's fonts and code are served from the same place, so no font or script CDN sees you</td><td>GitHub Pages (hosting)</td></tr>
         <tr><td>App updates</td><td>A request for the current version number</td><td>GitHub</td></tr>
@@ -74,7 +75,17 @@
       <p>You can use ForgeOS offline at any age: nothing leaves your device unless you turn a feature on. In Slovakia the age of digital consent is <strong>16</strong>. If you are under 16, a parent or guardian must agree before you create an account or turn on any feature that sends data off your device (sign-in, sync and friends, photo scanning, the AI trainer, Spotify). If we learn that an account was created without that permission, we will delete it. The app is a training tool, not a medical service, and it does not give medical advice.</p>
 
       <h2>Legal basis and retention (GDPR)</h2>
-      <p>Where the GDPR applies, our legal basis is your <strong>consent</strong>, given by turning a feature on; and, for the parts you have enabled, <strong>the performance of the service you asked for</strong>. Data kept in our backend stays until you delete it or delete your account; local data stays until you delete the app or clear it in the app. Feedback messages are kept while the reported problem is open.</p>
+      <p>Where the GDPR applies, our legal basis is your <strong>consent</strong>, given by turning a feature on; and, for the parts you have enabled, <strong>the performance of the service you asked for</strong>. For reports about other people's posts it is our <strong>legitimate interest</strong> (and legal duty) in keeping the feed safe.</p>
+      <p>How long things are kept in our backend. Old data is deleted automatically every night:</p>
+      <table>
+        <tr><th>Data</th><th>Kept for</th></tr>
+        <tr><td>Feed posts (and the reactions on them)</td><td>12 months after posting, then deleted</td></tr>
+        <tr><td>Feedback messages</td><td>12 months after sending, then deleted</td></tr>
+        <tr><td>Reports about posts or people</td><td>6 months, then deleted. If the person who reported deletes their account, the report stays without their name until then</td></tr>
+        <tr><td>Your blocks</td><td>Until you unblock the person or delete your account</td></tr>
+        <tr><td>Everything else in your account (profile, workouts, PRs, weigh-ins, friendships, duels, cloud backup)</td><td>Until you delete it or delete your account</td></tr>
+      </table>
+      <p>Data on your device stays until you delete it in the app, delete your account, or uninstall the app.</p>
 
       <h2>Health data</h2>
       <p>Sleep, heart rate, weight and body measurements are health data, a special category under Article 9 of the GDPR. ForgeOS reads and stores them on your device only. They leave the device only if you turn on cloud backup, and turning it on is your explicit consent to store them in our backend (Supabase, EU region). Turning it off stops the upload; asking us to delete your account removes what was stored.</p>
@@ -85,10 +96,13 @@
       <h2>Your rights, and how to use them</h2>
       <ul>
         <li><strong>See and export everything:</strong> You → Backup → Export. It produces a complete JSON file of your data.</li>
-        <li><strong>Delete everything:</strong> You → Reset (removes local data). If you created an account, send a request through the in-app feedback link while signed in, and we will delete the account and all rows belonging to it.</li>
+        <li><strong>Delete your account and everything in it:</strong> in the app, You → <em>Delete my account and data</em>; or without the app, on the <a href="./delete-account.html">delete-account page</a>. It happens immediately and removes every row stored for your account.</li>
         <li><strong>Withdraw consent:</strong> every off-device feature has its own switch in You → Preferences, and the AI trainer has its own consent screen you can withdraw at any time.</li>
         <li>You also have the right to object, to restrict processing, and to complain to your supervisory authority (in Slovakia, the Office for Personal Data Protection).</li>
       </ul>
+
+      <h2>Reporting and blocking</h2>
+      <p>Every post from someone else has a ⋯ menu with <strong>Report post</strong> and <strong>Block</strong>. A report goes privately to the developer; the person is not told who reported them. A post reported by three different people is hidden at once, and every report is reviewed. Blocking hides the person's posts, ends the friendship in both directions and stops them adding you again with your friend code; you can unblock them in You → Blocked people.</p>
 
       <h2>Security</h2>
       <p>Traffic is HTTPS only. Backend rows are protected by row-level security so an account can only reach its own data (and a friend's, only after that friend accepts and only while they have sharing on). The app ships a strict Content-Security-Policy, refuses to run inside another site, and never contains a private API key. The repository is public, so anything shipped to the app would be public too.</p>

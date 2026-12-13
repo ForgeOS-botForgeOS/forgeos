@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ForgeOS: Delete your account</title>
+    <link rel="icon" type="image/png" href="./icon-192.png" />
+    <meta name="description" content="How to delete your ForgeOS account and data, what is deleted, and how long anything is kept." />
+    <style>
+      :root { color-scheme: light dark; --bg: #0b0e14; --fg: #e6e9ef; --muted: #9aa4b2; --accent: #ff5a1f; --line: #232a36; }
+      @media (prefers-color-scheme: light) { :root { --bg: #fff; --fg: #14181f; --muted: #5b6472; --line: #e4e7ec; } }
+      body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+      main { max-width: 46rem; margin: 0 auto; padding: 2.5rem 1.25rem 5rem; }
+      h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 .25rem; }
+      h2 { font-size: 1.15rem; margin: 2.25rem 0 .5rem; }
+      .muted { color: var(--muted); }
+      a { color: var(--accent); }
+      table { border-collapse: collapse; width: 100%; margin: .5rem 0 1rem; font-size: .95rem; display: block; overflow-x: auto; }
+      th, td { border: 1px solid var(--line); padding: .5rem .6rem; text-align: left; vertical-align: top; }
+      th { color: var(--muted); font-weight: 600; }
+      .box { border: 1px solid var(--line); border-radius: .75rem; padding: 1rem 1.1rem; margin: 1.25rem 0; }
+      .button { display: inline-block; background: var(--accent); color: #000; font-weight: 700; padding: .7rem 1.2rem; border-radius: .7rem; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Delete your ForgeOS account</h1>
+      <p class="muted">ForgeOS by the ForgeOS project · Last updated: 13 December 2026</p>
+
+      <div class="box">
+        <p><strong>Delete it yourself, right now, without the app:</strong></p>
+        <p><a class="button" href="./#/delete-account">Open the delete-account page</a></p>
+        <p class="muted">Sign in with the same Google account or email you use in ForgeOS, type DELETE, and the account and all its data are deleted immediately.</p>
+      </div>
+
+      <h2>Two other ways</h2>
+      <ul>
+        <li><strong>In the app:</strong> open the <em>You</em> tab, scroll to the bottom and tap <em>Delete my account and data</em>. This also wipes everything ForgeOS stored on that phone.</li>
+        <li><strong>Used ForgeOS only as a guest, without signing in?</strong> Then your data lives on your phone (and, if you posted or added friends, in a guest account tied to that phone). Use the in-app option above on that phone, or simply uninstall the app.</li>
+      </ul>
+
+      <h2>What is deleted</h2>
+      <p>Everything stored for your account, immediately and permanently:</p>
+      <ul>
+        <li>your profile (name, age, height, weight, goal) and your sign-in;</li>
+        <li>workouts, sets, personal records, weigh-ins and your cloud backup (which holds your food diary, plans and settings);</li>
+        <li>your feed posts, reactions, friendships, duels and leaderboard entry;</li>
+        <li>feedback messages you sent, and routines you published in the marketplace.</li>
+      </ul>
+      <p>The in-app option also deletes everything ForgeOS kept on that phone.</p>
+
+      <h2>What is kept, and for how long</h2>
+      <table>
+        <tr><th>Data</th><th>Kept for</th></tr>
+        <tr><td>Reports you sent about other people's posts</td><td>Up to 6 months, with your name removed, so they can still be acted on. Then deleted automatically.</td></tr>
+        <tr><td>Everything else listed above</td><td>Nothing is kept. There is no hidden copy and no delay.</td></tr>
+      </table>
+      <p>Even while you keep your account, ForgeOS deletes old data on its own: feed posts and feedback after <strong>12 months</strong>, reports after <strong>6 months</strong>. Details are in the <a href="./privacy.html">privacy policy</a>.</p>
+
+      <p class="muted" style="margin-top:2.5rem"><a href="./">← Back to ForgeOS</a> · <a href="./privacy.html">Privacy Policy</a> · <a href="./terms.html">Terms of Use</a></p>
+    </main>
+  </body>
+</html>

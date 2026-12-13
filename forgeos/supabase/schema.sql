@@ -551,3 +551,210 @@ drop trigger if exists limit_feedback_rate on feedback;
 create trigger limit_feedback_rate before insert on feedback
   for each row execute function public.limit_feedback_rate();
 revoke execute on function public.limit_feedback_rate() from public, anon, authenticated;
+
+-- ============================================================================
+-- 2026-11-01 security hardening round 2 (applied to the live project 2026-12-13;
+-- its one-off cleanup DELETE is not part of the schema).
+-- ============================================================================
+-- ---- 1 + 2. friendships ---------------------------------------------------
+drop policy if exists "friendships write" on public.friendships;
+drop policy if exists "friendships delete" on public.friendships;
+create policy "friendships delete" on public.friendships for delete using (
+  auth.uid() = user_id or auth.uid() = friend_id
+);
+revoke insert, update on public.friendships from anon, authenticated;
+grant delete on public.friendships to authenticated;
+
+-- ---- 3. duels --------------------------------------------------------------
+drop policy if exists "duel insert" on public.duels;
+create policy "duel insert" on public.duels for insert with check (
+  auth.uid() = challenger
+  and opponent <> challenger
+  and state = 'pending'
+  and challenger_progress = 0
+  and opponent_progress = 0
+  and ends_at > now()
+  and ends_at <= now() + interval '400 days'
+  and exists (
+    select 1 from public.friendships f
+    where f.user_id = auth.uid() and f.friend_id = opponent and f.status = 'accepted'
+  )
+);
+
+-- ---- 4. reactions ----------------------------------------------------------
+-- The subquery runs under the caller's RLS, so "exists" means "can see the post".
+drop policy if exists "reactions self" on public.reactions;
+create policy "reactions self" on public.reactions for all
+  using (auth.uid() = user_id)
+  with check (
+    auth.uid() = user_id
+    and exists (select 1 from public.feed_posts p where p.id = post_id)
+  );
+
+-- ---- 5. size limits (NOT VALID: enforced for new writes, old rows untouched) --
+alter table public.profiles drop constraint if exists profiles_name_len;
+alter table public.profiles add constraint profiles_name_len check (char_length(name) <= 64) not valid;
+alter table public.feed_posts drop constraint if exists feed_posts_body_len;
+alter table public.feed_posts add constraint feed_posts_body_len
+  check (char_length(body) <= 2000 and char_length(author_name) <= 64
+         and pg_column_size(workout_summary) <= 2048) not valid;
+alter table public.user_backups drop constraint if exists user_backups_size;
+alter table public.user_backups add constraint user_backups_size
+  check (pg_column_size(data) <= 20000000) not valid;
+
+
+-- ============================================================================
+-- 2026-12-13 — account deletion, report + block, retention (applied to the live
+-- project 2026-12-13 together with 2026-11-01-security-hardening-2 minus its
+-- one-off cleanup DELETE). Source: migrations/2026-12-13-deletion-reports-blocks-retention.sql
+-- ============================================================================
+-- ---- 1. Delete my account ---------------------------------------------------
+-- Every user table cascades from auth.users (checked live 2026-12-13), except
+-- marketplace_routines.author_id (ON DELETE SET NULL): those would stay behind
+-- without an author, so they are deleted explicitly first.
+create or replace function public.delete_my_account() returns void
+language plpgsql security definer set search_path = public, auth as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  delete from public.marketplace_routines where author_id = me;
+  delete from auth.users where id = me;
+end; $$;
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
+
+-- ---- 2. Block a user --------------------------------------------------------
+create table if not exists public.user_blocks (
+  blocker uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  blocked uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (blocker, blocked),
+  check (blocker <> blocked)
+);
+alter table public.user_blocks enable row level security;
+drop policy if exists "blocks own read" on public.user_blocks;
+create policy "blocks own read" on public.user_blocks for select using (auth.uid() = blocker);
+drop policy if exists "blocks own delete" on public.user_blocks;
+create policy "blocks own delete" on public.user_blocks for delete using (auth.uid() = blocker);
+-- Rows are only created by block_user(), which also ends the friendship.
+revoke insert, update on public.user_blocks from anon, authenticated;
+grant select, delete on public.user_blocks to authenticated;
+
+create or replace function public.block_user(target uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if me is null or target is null or target = me then return; end if;
+  insert into public.user_blocks (blocker, blocked) values (me, target) on conflict do nothing;
+  -- Both directions: a block must cut the blocked person's read access too.
+  delete from public.friendships
+   where (user_id = me and friend_id = target) or (user_id = target and friend_id = me);
+end; $$;
+revoke all on function public.block_user(uuid) from public, anon;
+grant execute on function public.block_user(uuid) to authenticated;
+
+-- A friend code cannot re-connect two people while either has blocked the other.
+create or replace function public.add_friend_by_code(code text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare fid uuid;
+begin
+  select id into fid from profiles where upper(friend_code) = upper(code) limit 1;
+  if fid is null or fid = auth.uid() then return null; end if;
+  if exists (
+    select 1 from user_blocks
+     where (blocker = fid and blocked = auth.uid()) or (blocker = auth.uid() and blocked = fid)
+  ) then return null; end if;
+  insert into friendships (user_id, friend_id, status) values (auth.uid(), fid, 'accepted')
+    on conflict (user_id, friend_id) do update set status = 'accepted';
+  insert into friendships (user_id, friend_id, status) values (fid, auth.uid(), 'accepted')
+    on conflict (user_id, friend_id) do update set status = 'accepted';
+  return fid;
+end; $$;
+
+-- ---- 3. Report a post or a person -------------------------------------------
+alter table public.feed_posts add column if not exists hidden boolean not null default false;
+-- The app never edits a post (insert + delete only), so authors lose UPDATE:
+-- a post hidden by reports cannot be un-hidden by its author.
+revoke update on public.feed_posts from anon, authenticated;
+
+drop policy if exists "feed read" on public.feed_posts;
+create policy "feed read" on public.feed_posts for select using (
+  auth.uid() = author_id
+  or (
+    not hidden
+    and exists (
+      select 1 from public.friendships f
+       where f.user_id = auth.uid() and f.friend_id = feed_posts.author_id and f.status = 'accepted'
+    )
+  )
+);
+
+create table if not exists public.content_reports (
+  id uuid primary key default gen_random_uuid(),
+  reporter uuid default auth.uid() references auth.users(id) on delete set null,
+  post_id uuid references public.feed_posts(id) on delete set null,
+  reported_user uuid references auth.users(id) on delete cascade,
+  reason text not null check (reason in ('spam', 'harassment', 'hate', 'sexual', 'violence', 'self_harm', 'false_info', 'other')),
+  details text check (details is null or char_length(details) <= 500),
+  created_at timestamptz not null default now()
+);
+alter table public.content_reports enable row level security;
+-- Insert-only, like feedback: nobody reads reports through the API.
+drop policy if exists "report insert" on public.content_reports;
+create policy "report insert" on public.content_reports for insert with check (
+  auth.uid() = reporter
+  and reported_user is not null
+  and reported_user <> auth.uid()
+  -- a post can only be reported by someone who can see it (runs under caller RLS)
+  and (post_id is null or exists (select 1 from public.feed_posts p where p.id = post_id))
+);
+revoke all on public.content_reports from anon, authenticated;
+grant insert on public.content_reports to authenticated;
+
+-- Rate limit + fill the author from the post + hide a post after 3 different
+-- reporters. SECURITY DEFINER so it can count rows the caller cannot read.
+create or replace function public.on_content_report() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from content_reports where reporter = new.reporter and created_at > now() - interval '1 hour') >= 20 then
+    raise exception 'too many reports, try again later';
+  end if;
+  if new.post_id is not null then
+    select author_id into new.reported_user from feed_posts where id = new.post_id;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists content_report_before on public.content_reports;
+create trigger content_report_before before insert on public.content_reports
+  for each row execute function public.on_content_report();
+
+create or replace function public.hide_reported_post() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.post_id is not null and (
+    select count(distinct reporter) from content_reports where post_id = new.post_id
+  ) >= 3 then
+    update feed_posts set hidden = true where id = new.post_id;
+  end if;
+  return null;
+end; $$;
+drop trigger if exists content_report_after on public.content_reports;
+create trigger content_report_after after insert on public.content_reports
+  for each row execute function public.hide_reported_post();
+
+-- ---- 4. How long things are kept ---------------------------------------------
+-- Feed posts 12 months, feedback 12 months, reports 6 months. Everything else
+-- is kept while the account exists and goes with it (section 1).
+create or replace function public.purge_expired() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from feed_posts where created_at < now() - interval '12 months';
+  delete from feedback where created_at < now() - interval '12 months';
+  delete from content_reports where created_at < now() - interval '6 months';
+end; $$;
+revoke all on function public.purge_expired() from public, anon, authenticated;
+
+create extension if not exists pg_cron;
+select cron.unschedule(jobid) from cron.job where jobname = 'forgeos-purge-expired';
+select cron.schedule('forgeos-purge-expired', '17 3 * * *', 'select public.purge_expired()');
+

@@ -1,5 +1,6 @@
 -- ForgeOS — security hardening, round 2, 2026-11-01 (authorised pen test).
--- NOT APPLIED to the live project. Review, then run in the SQL editor.
+-- APPLIED to the live project 2026-12-13, EXCEPT the one-off cleanup DELETE
+-- below (1 row on 2026-12-13), which waits for the owner's OK.
 -- Every statement is idempotent.
 --
 -- 1. friendships: any signed-in caller (an anonymous guest counts) could INSERT

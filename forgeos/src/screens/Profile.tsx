@@ -2,7 +2,10 @@ import { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Activity, SlidersHorizontal, Coins, Cloud, History, Sparkles, Zap, Palette, MapPin, RefreshCw, BookOpen, Music, Lock, CalendarDays, LogOut, Languages, Trophy, Bell, Database, HelpCircle, Shield, Globe2, LineChart, Smartphone, Download, Pencil, Watch, Gift, Check, Target, MessageCircle, Send } from 'lucide-react';
 import { Screen } from '../components/Screen';
-import { Card, Button, Toggle, Badge, SectionTitle, Pill, Fold } from '../components/ui';
+import { Card, Button, Toggle, Badge, SectionTitle, Pill, Fold, Sheet } from '../components/ui';
+import { DeleteAccountPanel } from '../components/DeleteAccount';
+import { useSocial } from '../state/socialStore';
+import { unblockUserRemote } from '../lib/moderation';
 import { ModeSwitch } from '../components/ModeSwitch';
 import { AppIconPicker } from '../components/AppIconPicker';
 import { FeedbackLink } from '../components/Feedback';
@@ -101,6 +104,7 @@ export default function Profile() {
   const weighIns = useUser((u) => u.weighIns);
   const goalHistory = useUser((u) => u.goalHistory);
   const [editingName, setEditingName] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
   const xp = useGami((g) => g.xp);
   const navigate = useNavigate();
@@ -743,6 +747,12 @@ export default function Profile() {
         <span className="flex items-center gap-2"><LogOut size={16} /> {tr('Sign out')}</span>
       </Button>
 
+      <BlockedPeople />
+      <button onClick={() => setDeleteOpen(true)} className="w-full text-center text-xs text-danger/90 underline min-h-[40px]">{tr('Delete my account and data')}</button>
+      <Sheet open={deleteOpen} onClose={() => setDeleteOpen(false)} title={tr('Delete my account')}>
+        <DeleteAccountPanel onDone={() => { window.location.hash = '#/onboarding'; window.location.reload(); }} />
+      </Sheet>
+
       {/* Quiet on purpose: the last line above the version number, where
           somebody annoyed enough to report a bug will look, and nobody else. */}
       <FeedbackLink />
@@ -775,3 +785,27 @@ function Row({ label, desc, children }: { label: string; desc: string; children:
   );
 }
 
+
+/** People you blocked, with Unblock. Shown only when there is someone in it. */
+function BlockedPeople() {
+  const t = useT();
+  const blocked = useSocial((s) => s.blocked);
+  const unblock = useSocial((s) => s.unblock);
+  if (blocked.length === 0) return null;
+  return (
+    <Card className="space-y-2">
+      <SectionTitle>{t('Blocked people')}</SectionTitle>
+      {blocked.map((b) => (
+        <div key={b.id} className="flex items-center justify-between gap-2">
+          <span className="text-sm truncate">{b.name}</span>
+          <Button variant="ghost" className="py-1.5 text-xs" onClick={async () => {
+            const r = await unblockUserRemote(b.id);
+            if (r === 'failed') { toast(t('Could not unblock right now. Try again with a connection.'), 'error'); return; }
+            unblock(b.id);
+            toast(t('{name} is unblocked. Add them again with their friend code if you want.', { name: b.name }), 'success');
+          }}>{t('Unblock')}</Button>
+        </div>
+      ))}
+    </Card>
+  );
+}

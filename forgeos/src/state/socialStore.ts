@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { BlockedUser } from '../lib/moderation';
 import { persist } from 'zustand/middleware';
 import type { Duel, DuelMetric, FeedComment, FeedPost, Friend, FriendRequest, MarketplaceRoutine, WeekPlan } from '../types';
 import { purgeDemoSocial } from '../lib/socialSeed';
@@ -25,6 +26,10 @@ interface SocialState {
   duels: Duel[];
   ownedRoutineIds: string[];
   publishedRoutines: MarketplaceRoutine[];
+  /** People you blocked: their posts are hidden and the friendship is gone (lib/moderation). */
+  blocked: BlockedUser[];
+  block: (id: string, name: string) => void;
+  unblock: (id: string) => void;
   // feed
   react: (postId: string, emoji: string) => void;
   publishPost: (body: string, opts?: PublishOpts) => void;
@@ -58,6 +63,18 @@ export const useSocial = create<SocialState>()(
   persist(
     (set, get) => ({
       feed: [],
+      blocked: [],
+      // Local first (the post disappears at once, offline too); the server side
+      // (block_user) ends the friendship in both directions.
+      block: (id, name) => {
+        if (get().blocked.some((b) => b.id === id)) return;
+        set({
+          blocked: [{ id, name, at: new Date().toISOString() }, ...get().blocked],
+          feed: get().feed.filter((p) => p.mine || p.authorId !== id),
+          friends: get().friends.filter((f) => f.id !== id),
+        });
+      },
+      unblock: (id) => set({ blocked: get().blocked.filter((b) => b.id !== id) }),
       friends: [],
       requests: [],
       duels: [],

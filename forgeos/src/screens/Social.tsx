@@ -28,6 +28,8 @@ import { friendActivity } from '../lib/friendActivity';
 
 import { useT } from '../lib/i18n';
 import type { FeedPost, Friend } from '../types';
+import { PostMenu } from '../components/social/PostMenu';
+import { visibleFeed } from '../lib/moderation';
 import { Avatar } from './SocialShared';
 import { timeAgo } from '../lib/socialTime';
 import { Friends } from './SocialFriends';
@@ -98,6 +100,7 @@ function Feed({ onRace }: { onRace: () => void }) {
   const feed = useSocial((s) => s.feed);
   const refreshFeed = useSocial((s) => s.refreshFeed);
   const friends = useSocial((s) => s.friends);
+  const blocked = useSocial((s) => s.blocked);
   const v2 = useSettings((s) => s.designMode === 'v2');
   const [filter, setFilter] = useState<'all' | 'friends' | 'mine'>('all');
   const [shareOpen, setShareOpen] = useState(false);
@@ -112,7 +115,7 @@ function Feed({ onRace }: { onRace: () => void }) {
     else toast(fresh === 0 ? 'You are up to date' : `${fresh} new ${fresh === 1 ? 'post' : 'posts'}`);
   }
 
-  const shown = feed.filter((p) => (filter === 'mine' ? p.mine : filter === 'friends' ? !p.mine : true));
+  const shown = visibleFeed(feed, blocked).filter((p) => (filter === 'mine' ? p.mine : filter === 'friends' ? !p.mine : true));
   const liveFriends = friends.filter((f) => f.trainingNow);
 
   return (
@@ -197,9 +200,9 @@ function PostCard({ post: p }: { post: FeedPost }) {
           <p className="text-sm font-semibold">{p.authorName}{p.mine && <span className="ml-1 text-[10px] text-muted">{t('· you')}</span>}</p>
           <p className="text-[11px] text-muted">{timeAgo(p.createdAt)}</p>
         </div>
-        {p.mine && (
+        {p.mine ? (
           <button onClick={() => { deletePost(p.id); haptic('tap'); }} aria-label={t('Delete post')} className="text-muted hover:text-danger"><Trash2 size={15} /></button>
-        )}
+        ) : <PostMenu post={p} />}
       </div>
 
       <div className="relative" onClick={onMediaTap}>
