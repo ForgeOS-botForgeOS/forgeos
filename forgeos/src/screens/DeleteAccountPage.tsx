@@ -19,9 +19,11 @@ export default function DeleteAccountPage() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
 
+  // On the website a guest session is the throwaway one the site opened for
+  // this visit, not the account someone came here to delete: ask for a sign-in.
   useEffect(() => {
     let alive = true;
-    void cloudAccount().then((a) => { if (alive) setSignedIn(!!a); });
+    void cloudAccount().then((a) => { if (alive) setSignedIn(!!a && !a.guest); });
     return () => { alive = false; };
   }, []);
 
