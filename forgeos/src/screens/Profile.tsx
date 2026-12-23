@@ -457,6 +457,9 @@ export default function Profile() {
           <Row label={tr('Rest timer')} desc={tr('Auto-open the rest countdown after each set')}>
             <Toggle label={tr('Rest timer')} checked={s.restTimerEnabled} onChange={(v) => s.set('restTimerEnabled', v)} />
           </Row>
+          <Row label={tr('Keep the screen on')} desc={tr('Your phone does not lock while a workout is running')}>
+            <Toggle label={tr('Keep the screen on')} checked={s.keepAwake} onChange={(v) => s.set('keepAwake', v)} />
+          </Row>
           <div className="py-3" data-noswipe>
             <p className="text-sm">{tr('Set card focus')}</p>
             <p className="text-[11px] text-muted mb-2">{tr('What fills the space under each set')}</p>

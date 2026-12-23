@@ -56,6 +56,8 @@ export interface SetEntry {
   isoSeconds?: number;
   grip?: GripPosition; // set when subKind is 'grip'
   note?: string;
+  /** XP was already given for this set, so ticking it again gives none. */
+  counted?: boolean;
 }
 
 export interface WorkoutExercise {
@@ -524,6 +526,7 @@ export interface Settings {
   autoImportWorkouts: boolean; // watch-recorded workouts flow into history (needs recovery on)
   prefillWeights: boolean; // new sets start at last time's weights AND reps, set for set
   restTimerEnabled: boolean; // auto-open the rest countdown after completing a set
+  keepAwake: boolean; // screen stays on while a workout is running
   voiceCoach: boolean; // speak the next set aloud ("Bench Press, 60 kilos, 8 reps")
   showProgressCharts: boolean; // show the PR timeline + XP growth curve on Quests
   setRowDetail: SetRowDetail; // what fills the space under each set: sub-targets / big weight / big reps

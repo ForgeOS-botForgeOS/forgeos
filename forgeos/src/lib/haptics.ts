@@ -4,9 +4,10 @@ export function setHapticsEnabled(v: boolean) {
   enabled = v;
 }
 
-type Pattern = 'tap' | 'success' | 'warning' | 'heavy' | 'rest-done';
+type Pattern = 'tick' | 'tap' | 'success' | 'warning' | 'heavy' | 'rest-done';
 
 const PATTERNS: Record<Pattern, number | number[]> = {
+  tick: 6, // a detent: a swipe arming, a held stepper counting
   tap: 10,
   success: [20, 40, 30],
   warning: [40, 60, 40],

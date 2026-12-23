@@ -90,3 +90,36 @@ describe('addExercise mid-session pre-fill', () => {
     expect(sets.map((s) => [s.weightKg, s.reps])).toEqual([[20, 8]]);
   });
 });
+
+describe('taking things back during a workout', () => {
+  const live = () => useWorkout.getState().active!;
+  beforeEach(() => useWorkout.getState().startWorkout('Push', ['bench-press', 'deadlift']));
+
+  it('reopens a set with its numbers, and remembers it was already counted', () => {
+    const { id: weId, sets } = live().exercises[0];
+    useWorkout.getState().completeSet(weId, sets[0].id);
+    expect(live().exercises[0].sets[0]).toMatchObject({ completed: true, counted: true });
+    useWorkout.getState().reopenSet(weId, sets[0].id);
+    expect(live().exercises[0].sets[0]).toMatchObject({ completed: false, counted: true, weightKg: 60, reps: 8 });
+  });
+
+  it('puts a deleted set back in its old place, once', () => {
+    const { id: weId, sets } = live().exercises[0];
+    useWorkout.getState().removeSet(weId, sets[0].id);
+    useWorkout.getState().restoreSet(weId, sets[0], 0);
+    useWorkout.getState().restoreSet(weId, sets[0], 0);
+    expect(live().exercises[0].sets.map((s) => s.id)).toEqual(sets.map((s) => s.id));
+  });
+
+  it('puts a removed exercise back with everything logged in it', () => {
+    const [first, second] = live().exercises;
+    useWorkout.getState().completeSet(first.id, first.sets[0].id);
+    const logged = live().exercises[0];
+    useWorkout.getState().removeExercise(first.id);
+    useWorkout.getState().restoreExercise('another-workout', logged, 0);
+    expect(live().exercises).toHaveLength(1);
+    useWorkout.getState().restoreExercise(live().id, logged, 0);
+    expect(live().exercises.map((e) => e.id)).toEqual([first.id, second.id]);
+    expect(live().exercises[0].sets[0].completed).toBe(true);
+  });
+});

@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, Minus, Plus, X } from 'lucide-react';
+import { Check, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import type { SetEntry } from '../../types';
 import { useWorkout } from '../../state/workoutStore';
 import { exerciseById } from '../../data/exercises';
@@ -9,6 +9,12 @@ import { focusProgress, focusTarget, pendingSets } from '../../lib/focus';
 import { e1rm } from '../../lib/fitness';
 import { haptic } from '../../lib/haptics';
 import { useT } from '../../lib/i18n';
+import { EASE_OUT } from '../../lib/motion';
+import { useHoldRepeat } from '../../lib/useHoldRepeat';
+import { RollingNumber } from '../RollingNumber';
+
+/** The next set lands under the same thumb: a double tap must not tick two. */
+const DONE_LOCK_MS = 700;
 
 interface Props {
   open: boolean;
@@ -17,6 +23,7 @@ interface Props {
   // voice cue, PR drop, race broadcast), so the HUD delegates it upward
   // instead of re-implementing any of it.
   onComplete: (workoutExerciseId: string, set: SetEntry) => void;
+  onReopen: (workoutExerciseId: string, set: SetEntry) => void;
   onFinish: () => void;
 }
 
@@ -26,7 +33,7 @@ interface Props {
  * pill and the music player float above it (z-40), which is the point: next set,
  * rest and music, nothing else.
  */
-export function FocusHud({ open, onExit, onComplete, onFinish }: Props) {
+export function FocusHud({ open, onExit, onComplete, onReopen, onFinish }: Props) {
   const active = useWorkout((s) => s.active);
   const updateSet = useWorkout((s) => s.updateSet);
   const addSet = useWorkout((s) => s.addSet);
@@ -47,12 +54,26 @@ export function FocusHud({ open, onExit, onComplete, onFinish }: Props) {
   function patch(p: Partial<SetEntry>) {
     if (!target) return;
     updateSet(target.exercise.id, target.set.id, p);
-    haptic('tap');
   }
 
+  const lastDone = useRef(-Infinity);
+  const [finished, setFinished] = useState<{ exerciseId: string; set: SetEntry } | null>(null);
+  // Still there, still done: the button never offers to undo what is gone.
+  const canUndo = finished != null && exercises.some((e) => e.id === finished.exerciseId && e.sets.some((s) => s.id === finished.set.id && s.completed));
+  function undo() {
+    if (!finished) return;
+    haptic('tap');
+    onReopen(finished.exerciseId, finished.set);
+    setJumpTo(finished.exerciseId);
+    setFinished(null);
+  }
   function done() {
-    if (!target) return;
+    if (!target || performance.now() - lastDone.current < DONE_LOCK_MS) return;
+    lastDone.current = performance.now();
     haptic('success');
+    const { exercise, set } = target;
+    // The finished set has left the screen, so taking it back needs a button.
+    setFinished({ exerciseId: exercise.id, set });
     onComplete(target.exercise.id, target.set);
     // Whatever comes next takes over the screen on its own — unless you had
     // pinned this exercise and it still has sets left.
@@ -111,7 +132,13 @@ export function FocusHud({ open, onExit, onComplete, onFinish }: Props) {
       {target ? (
         <>
           {/* ---- the set, as big as the screen allows ---- */}
-          <div className="flex flex-1 flex-col justify-center py-4">
+          <motion.div
+            key={target.set.id}
+            initial={{ opacity: 0, x: 36 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.26, ease: EASE_OUT }}
+            className="flex flex-1 flex-col justify-center py-4"
+          >
             {ghost && (
               <p className="mb-3 text-center text-[11px] text-muted/80">
                 👻 {t('focus.lastTime')} {ghost.weightKg}kg × {ghost.reps}
@@ -142,7 +169,13 @@ export function FocusHud({ open, onExit, onComplete, onFinish }: Props) {
               />
               <span className="w-7 text-right font-mono text-sm font-bold">{target.set.rpe ?? 7}</span>
             </div>
-          </div>
+          </motion.div>
+
+          <p className="mb-3 h-4 text-center text-[11px] text-muted">
+            {upNext
+              ? `${t('focus.next')}: ${exerciseById(upNext.exercise.exerciseId)?.name ?? '–'} · ${upNext.set.weightKg}kg × ${upNext.set.reps}`
+              : t('focus.lastSet')}
+          </p>
 
           {/* ---- the only button that matters ---- */}
           <motion.button
@@ -154,11 +187,6 @@ export function FocusHud({ open, onExit, onComplete, onFinish }: Props) {
             <span className="text-xl font-extrabold uppercase tracking-wide">{t('focus.done')}</span>
           </motion.button>
 
-          <p className="mt-3 h-4 text-center text-[11px] text-muted">
-            {upNext
-              ? `${t('focus.next')}: ${exerciseById(upNext.exercise.exerciseId)?.name ?? '–'} · ${upNext.set.weightKg}kg × ${upNext.set.reps}`
-              : t('focus.lastSet')}
-          </p>
         </>
       ) : (
         /* ---- nothing left to lift ---- */
@@ -185,12 +213,19 @@ export function FocusHud({ open, onExit, onComplete, onFinish }: Props) {
             <b className="font-mono text-text">{progress.doneSets}</b>/{progress.totalSets} {t('common.sets')} ·{' '}
             <b className="font-mono text-text">{Math.round(progress.volumeKg).toLocaleString()}</b> {t('common.kg')}
           </span>
+          {canUndo && (
+            <button onClick={undo} className="ml-auto mr-4 flex min-h-[36px] items-center gap-1 text-text">
+              <RotateCcw size={12} /> {t('Undo last set')}
+            </button>
+          )}
           {target && (
             <button onClick={() => { addSet(target.exercise.id); haptic('tap'); }} className="flex items-center gap-1 text-accent">
               <Plus size={12} /> {t('focus.addSet')}
             </button>
           )}
         </div>
+        {/* The rest pill floats here, clear of everything you can press. */}
+        <div className="h-14" />
         {exercises.length > 1 && (
           <div data-noswipe className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
             {exercises.map((we) => {
@@ -227,20 +262,22 @@ export function FocusHud({ open, onExit, onComplete, onFinish }: Props) {
 
 // A number you can read across the gym, with the steppers right under it.
 function BigNumber({ value, unit, step, onStep }: { value: number; unit: string; step: number; onStep: (delta: number) => void }) {
+  const less = useHoldRepeat(() => onStep(-step));
+  const more = useHoldRepeat(() => onStep(step));
   return (
     <div className="flex flex-col items-center">
-      <span className="font-mono text-[3.5rem] font-extrabold leading-none tabular-nums">{value}</span>
+      <RollingNumber value={value} className="font-mono text-[3.5rem] font-extrabold leading-none" />
       <span className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{unit}</span>
       <div className="mt-2 flex items-center gap-2">
         <button
-          onClick={() => onStep(-step)}
+          {...less}
           aria-label={`Minus ${step} ${unit}`}
           className="grid h-11 w-11 place-items-center rounded-xl bg-surface-2 text-muted active:scale-90 transition"
         >
           <Minus size={18} />
         </button>
         <button
-          onClick={() => onStep(step)}
+          {...more}
           aria-label={`Plus ${step} ${unit}`}
           className="grid h-11 w-11 place-items-center rounded-xl bg-surface-2 text-muted active:scale-90 transition"
         >

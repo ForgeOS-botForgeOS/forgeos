@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState, lazy, Suspense } from 'react';
+import { useEffect, useState, lazy, Suspense } from 'react';
+import { MotionConfig } from 'framer-motion';
 import { HashRouter, Routes, Route, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { stashPendingLink, takePendingLink } from './lib/publicUrl';
 import { PhoneFrame } from './components/PhoneFrame';
 import { NowPlayingCD } from './components/NowPlayingCD';
 import { handleSpotifyCallback } from './lib/spotify';
 import { TabBar } from './components/TabBar';
+import { AppMain } from './components/AppMain';
+import { RestTimer } from './components/train/RestTimer';
 import { RankUpWatcher } from './components/Celebrate';
 import { Tutorial } from './components/Tutorial';
 import { LockScreen } from './components/LockScreen';
@@ -22,8 +25,6 @@ import { useGami } from './state/gamificationStore';
 import { useSocial } from './state/socialStore';
 import { useWorkout } from './state/workoutStore';
 import { watchGym } from './lib/geo';
-import { tabOrder } from './lib/apprentice';
-import { tabSwipeAllowed } from './lib/swipeGuard';
 import { takeReturnTo } from './lib/accountDeletion';
 import { configureBackgroundSync, drainHealthCache, readHealthConnect } from './lib/healthConnect';
 import { ingestGarminWorkouts } from './lib/garminWorkouts';
@@ -48,19 +49,25 @@ import { toast, celebrate } from './lib/toast';
 
 // Code-split every screen so the initial route loads a small chunk.
 const Onboarding = lazy(() => import('./screens/onboarding/Onboarding'));
-const Home = lazy(() => import('./screens/Home'));
+const loadHome = () => import('./screens/Home');
+const Home = lazy(loadHome);
 const ApprenticeHome = lazy(() => import('./screens/ApprenticeHome'));
-const Train = lazy(() => import('./screens/Train'));
+const loadTrain = () => import('./screens/Train');
+const Train = lazy(loadTrain);
 const Library = lazy(() => import('./screens/Library'));
 const ExerciseDetail = lazy(() => import('./screens/ExerciseDetail'));
 const Cookbook = lazy(() => import('./screens/Cookbook'));
 const RecipeDetail = lazy(() => import('./screens/RecipeDetail'));
 const NutritionPlanScreen = lazy(() => import('./screens/NutritionPlan'));
 const TrainerScreen = lazy(() => import('./screens/Trainer'));
-const Nutrition = lazy(() => import('./screens/Nutrition'));
-const Social = lazy(() => import('./screens/Social'));
-const Quests = lazy(() => import('./screens/Quests'));
-const Profile = lazy(() => import('./screens/Profile'));
+const loadNutrition = () => import('./screens/Nutrition');
+const Nutrition = lazy(loadNutrition);
+const loadSocial = () => import('./screens/Social');
+const Social = lazy(loadSocial);
+const loadQuests = () => import('./screens/Quests');
+const Quests = lazy(loadQuests);
+const loadProfile = () => import('./screens/Profile');
+const Profile = lazy(loadProfile);
 const Spotify = lazy(() => import('./screens/Spotify'));
 const QuoteDeepDive = lazy(() => import('./screens/QuoteDeepDive'));
 const History = lazy(() => import('./screens/History'));
@@ -85,14 +92,10 @@ const Wrapped = lazy(() => import('./screens/Wrapped'));
 const WeeklyWrap = lazy(() => import('./screens/WeeklyWrap'));
 const WorkoutWrap = lazy(() => import('./screens/WorkoutWrap'));
 
-// Left→right order of the bottom tabs comes from lib/apprentice, so the swipe
-// gesture can never carry someone to a tab their bottom bar does not show.
+const TAB_SCREENS = [loadHome, loadTrain, loadNutrition, loadSocial, loadQuests, loadProfile];
 
 function AppShell() {
   const navigate = useNavigate();
-  const location = useLocation();
-  const tabs = tabOrder(useSettings((s) => s.apprentice));
-  const touch = useRef<{ x: number; y: number; ok: boolean } | null>(null);
   const geofenceEnabled = useSettings((s) => s.geofenceEnabled);
   const gym = useSettings((s) => s.gym);
 
@@ -113,46 +116,21 @@ function AppShell() {
     });
   }, [geofenceEnabled, gym, navigate]);
 
-  function onTouchStart(e: React.TouchEvent) {
-    if (e.touches.length !== 1) {
-      touch.current = null;
-      return;
-    }
-    // Inputs, sliders, sideways-scrolling rows and anything in a sheet or
-    // dialog keep their own swipe (lib/swipeGuard: React bubbles touches out of
-    // portals, which is how the workout's Favourites row switched tabs).
-    const ok = tabSwipeAllowed(e.target as HTMLElement, e.currentTarget, (n) => getComputedStyle(n as unknown as Element).overflowX);
-    touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, ok };
-  }
-
-  function onTouchEnd(e: React.TouchEvent) {
-    const t = touch.current;
-    touch.current = null;
-    if (!t || !t.ok) return;
-    const dx = e.changedTouches[0].clientX - t.x;
-    const dy = e.changedTouches[0].clientY - t.y;
-    if (Math.abs(dx) < 90 || Math.abs(dx) < Math.abs(dy) * 1.8) return; // mostly-horizontal only
-    const idx = tabs.indexOf(location.pathname);
-    if (idx === -1) return; // only on main tab screens
-    // Natural carousel feel, works both ways: swipe left → next tab (to the
-    // right), swipe right → previous tab (to the left).
-    const next = dx < 0 ? idx + 1 : idx - 1;
-    if (next >= 0 && next < tabs.length) navigate(tabs[next]);
-  }
+  // The other tabs are fetched once the first screen has settled, so the first
+  // visit to each opens at once instead of flashing a loading screen.
+  useEffect(() => {
+    const id = window.setTimeout(() => { for (const load of TAB_SCREENS) void load().catch(() => undefined); }, 2500);
+    return () => window.clearTimeout(id);
+  }, []);
 
   return (
     <div className="flex flex-col h-full">
-      <main className="flex-1 overflow-y-auto no-scrollbar" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        <ErrorBoundary resetKey={location.pathname}>
-          <Suspense fallback={<ScreenSkeleton />}>
-            <Outlet />
-          </Suspense>
-        </ErrorBoundary>
-      </main>
+      <AppMain />
       <RankUpWatcher />
       <Tutorial />
       <CoreUpdatePopup />
       <NowPlayingCD />
+      <RestTimer />
       <TabBar />
     </div>
   );
@@ -329,6 +307,8 @@ export default function App() {
   }
 
   return (
+    // Every framer animation follows the phone's own "reduce motion" setting.
+    <MotionConfig reducedMotion="user">
     <PhoneFrame>
       <UpdatePrompt />
       <Toaster />
@@ -392,5 +372,6 @@ export default function App() {
       </HashRouter>
       </ErrorBoundary>
     </PhoneFrame>
+    </MotionConfig>
   );
 }

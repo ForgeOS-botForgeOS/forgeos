@@ -11,7 +11,6 @@ import { Card, Button, Sheet, Badge } from '../components/ui';
 import { SetRow } from '../components/train/SetRow';
 import { isLoadedLift } from '../lib/exerciseKind';
 import { formatElapsed } from '../lib/elapsed';
-import { RestTimer } from '../components/train/RestTimer';
 import { FocusHud } from '../components/train/FocusHud';
 import { RaceBar } from '../components/train/RaceBar';
 import { reportRaceProgress, raceWorkoutEnded } from '../lib/raceSession';
@@ -24,7 +23,7 @@ import { askConfirm } from '../lib/dialog';
 import { UploadError, uploadErrorMessage } from '../lib/upload';
 import { HeavyDrop, type Drop } from '../components/HeavyDrop';
 import { pickHeavyQuote, rollRarity } from '../data/heavyQuotes';
-import { useT } from '../lib/i18n';
+import { useT, useTn } from '../lib/i18n';
 import { useWorkout } from '../state/workoutStore';
 import { useUser } from '../state/userStore';
 import { useSettings } from '../state/settingsStore';
@@ -41,9 +40,14 @@ import { xpForSet } from '../data/ranks';
 import { haptic } from '../lib/haptics';
 
 import { speak, setCue } from '../lib/speech';
+import { useRest } from '../state/restStore';
+import { useScrollTapGuard } from '../lib/scrollTap';
+import { useWakeLock } from '../lib/useWakeLock';
+import { EASE_OUT } from '../lib/motion';
+import { CountUp } from '../components/CountUp';
 import { usePlayer } from '../state/playerStore';
 import { MOCK_TRACKS } from '../lib/spotify';
-import type { SetEntry } from '../types';
+import type { SetEntry, WorkoutExercise } from '../types';
 
 // The live workout: everything on screen between Start and Finish. Split out
 // of Train.tsx, which had grown past a thousand lines.
@@ -88,7 +92,7 @@ const ICON_BTN = 'grid place-items-center w-10 h-10 -my-1.5';
 
 export function ActiveSession({ onOpenTools, toolsOpen, onCloseTools }: { onOpenTools: () => void; toolsOpen: boolean; onCloseTools: () => void }) {
   const active = useWorkout((s) => s.active)!;
-  const { addExercise, removeExercise, swapExercise, addSet, updateSet, removeSet, completeSet, finishWorkout, discardWorkout, linkSuperset, reorderExercises, addCardioToActive, lastSetFor } = useWorkout();
+  const { addExercise, removeExercise, swapExercise, addSet, updateSet, removeSet, completeSet, reopenSet, restoreSet, restoreExercise, finishWorkout, discardWorkout, linkSuperset, reorderExercises, addCardioToActive, lastSetFor } = useWorkout();
   const cardioRef = useRef<HTMLInputElement>(null);
   const [cardioBusy, setCardioBusy] = useState(false);
 
@@ -132,9 +136,9 @@ export function ActiveSession({ onOpenTools, toolsOpen, onCloseTools }: { onOpen
   const setSetting = useSettings((s) => s.set);
   const navigate = useNavigate();
 
-  const [restOpen, setRestOpen] = useState(false);
-  const [restSeed, setRestSeed] = useState(0);
-  const [restNonce, setRestNonce] = useState(0);
+  const keepAwake = useSettings((s) => s.keepAwake);
+  useWakeLock(keepAwake);
+  const scrollTapGuard = useScrollTapGuard();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [subFor, setSubFor] = useState<string | null>(null);
   const [noteFor, setNoteFor] = useState<{ weId: string; setId: string } | null>(null);
@@ -149,6 +153,7 @@ export function ActiveSession({ onOpenTools, toolsOpen, onCloseTools }: { onOpen
   // Focus mode: the HUD takes the whole screen for one set at a time.
   const [focusMode, setFocusMode] = useState(false);
   const t = useT();
+  const tn = useTn();
 
   const totalVolume = active.exercises.reduce(
     (sum, we) => sum + we.sets.filter((s) => s.completed).reduce((a, s) => a + volumeOf(s.weightKg, s.reps), 0),
@@ -156,24 +161,24 @@ export function ActiveSession({ onOpenTools, toolsOpen, onCloseTools }: { onOpen
   );
   const completedSets = active.exercises.reduce((a, we) => a + we.sets.filter((s) => s.completed).length, 0);
 
-  // Open the rest timer and (optionally) auto-start a countdown. Bumping the
-  // nonce makes the timer restart even on back-to-back sets.
-  function openRest(seconds = 0) {
-    setRestSeed(seconds);
-    setRestNonce((n) => n + 1);
-    setRestOpen(true);
-  }
+  // The countdown itself lives in the app shell, so it survives leaving Train.
+  const openRest = (seconds: number) => useRest.getState().start(seconds);
 
   function handleComplete(weId: string, set: SetEntry) {
     if (set.completed) return;
     completeSet(weId, set.id);
+    restFor.current = set.id;
     reportRaceProgress(); // live race: broadcast the set to every rival
-    addXp(xpForSet(set.weightKg, set.reps, set.rpe ?? 7));
-    bumpMetric('sets', 1);
-    bumpMetric('volume', volumeOf(set.weightKg, set.reps));
+    // Ticking a reopened set again is a correction, not a second set.
+    const firstTime = !set.counted;
+    if (firstTime) {
+      addXp(xpForSet(set.weightKg, set.reps, set.rpe ?? 7));
+      bumpMetric('sets', 1);
+      bumpMetric('volume', volumeOf(set.weightKg, set.reps));
+    }
     const restSec = active.exercises.find((e) => e.id === weId)?.restPresetSec ?? 90;
     // Heavy-set quote "drop" + achievement progress on 100kg+ lifts.
-    if (set.weightKg >= 100) {
+    if (firstTime && set.weightKg >= 100) {
       recordHeavyLift();
       addXp(50);
       if (heavyQuotesEnabled) {
@@ -197,7 +202,31 @@ export function ActiveSession({ onOpenTools, toolsOpen, onCloseTools }: { onOpen
     }
   }
 
+  // Which set the running rest belongs to: only taking that one back ends it.
+  const restFor = useRef<string | null>(null);
+
+  function handleReopen(weId: string, set: SetEntry) {
+    reopenSet(weId, set.id);
+    if (restFor.current === set.id) useRest.getState().close();
+    reportRaceProgress();
+  }
+
+  function handleDelete(weId: string, set: SetEntry, index: number) {
+    removeSet(weId, set.id);
+    reportRaceProgress();
+    toast(t('Set deleted'), 'info', { label: t('Undo'), run: () => { restoreSet(weId, set, index); reportRaceProgress(); } });
+  }
+
+  function handleRemoveExercise(we: WorkoutExercise, index: number, name: string) {
+    const workoutId = active.id;
+    removeExercise(we.id);
+    haptic('warning');
+    reportRaceProgress();
+    toast(t('{name} removed', { name }), 'info', { label: t('Undo'), run: () => { restoreExercise(workoutId, we, index); reportRaceProgress(); } });
+  }
+
   function finish() {
+    useRest.getState().close();
     raceWorkoutEnded(); // report final progress / leave an undecided race
     // Auto-tag any PRs with whatever's playing in the CD player ("...to Till I Collapse").
     const nowPlaying = usePlayer.getState().active ? MOCK_TRACKS[usePlayer.getState().index] : null;
@@ -235,27 +264,28 @@ export function ActiveSession({ onOpenTools, toolsOpen, onCloseTools }: { onOpen
   async function discard() {
     if (completedSets > 0) {
       const ok = await askConfirm({
-        title: 'Discard this workout?',
-        body: `${completedSets} completed ${completedSets === 1 ? 'set' : 'sets'} will be lost. This cannot be undone.`,
-        confirmLabel: 'Discard',
-        cancelLabel: 'Keep training',
+        title: t('Discard this workout?'),
+        body: t('Completed so far: {sets}. They will be lost, and this cannot be undone.', { sets: tn('count.sets', completedSets) }),
+        confirmLabel: t('Discard'),
+        cancelLabel: t('Keep training'),
         tone: 'danger',
       });
       if (!ok) return;
     }
     raceWorkoutEnded();
+    useRest.getState().close();
     discardWorkout();
     navigate('/home');
   }
 
   return (
-    <div className="px-4 pt-12 pb-32 space-y-4">
+    <div className="px-4 pt-12 pb-32 space-y-4" {...scrollTapGuard}>
       {celebrating && <Confetti />}
       <AnimatePresence>{prBurst && <PrBurstOverlay data={prBurst} />}</AnimatePresence>
       <header className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-extrabold">{active.name}</h1>
-          <p className="text-sm text-muted"><SessionClock startedAt={active.date} /> · {completedSets} {t('sets ·')} {Math.round(totalVolume).toLocaleString()} kg</p>
+          <p className="text-sm text-muted"><SessionClock startedAt={active.date} /> · {tn('count.sets', completedSets)} · <CountUp value={Math.round(totalVolume)} duration={450} className="tabular-nums" /> kg</p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -281,7 +311,8 @@ export function ActiveSession({ onOpenTools, toolsOpen, onCloseTools }: { onOpen
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
       <SortableContext items={active.exercises.map((e) => e.id)} strategy={verticalListSortingStrategy}>
-      {active.exercises.map((we) => {
+      <AnimatePresence initial={false}>
+      {active.exercises.map((we, weIndex) => {
         const ex = exerciseById(we.exerciseId);
         const last = we.sets[we.sets.length - 1];
         const loaded = !ex || isLoadedLift(ex);
@@ -318,11 +349,12 @@ export function ActiveSession({ onOpenTools, toolsOpen, onCloseTools }: { onOpen
                 >
                   <Link2 size={16} />
                 </button>
-                <button onClick={() => removeExercise(we.id)} title={t('Remove')} aria-label={`Remove ${ex?.name ?? 'exercise'}`} className={ICON_BTN}>✕</button>
+                <button onClick={() => handleRemoveExercise(we, weIndex, ex?.name ?? t('Exercise'))} title={t('Remove')} aria-label={`Remove ${ex?.name ?? 'exercise'}`} className={ICON_BTN}>✕</button>
               </div>
             </div>
 
             <div className="space-y-1.5">
+              <AnimatePresence initial={false}>
               {we.sets.map((s, i) => (
                 <SetRow
                   key={s.id}
@@ -332,10 +364,12 @@ export function ActiveSession({ onOpenTools, toolsOpen, onCloseTools }: { onOpen
                   timed={!loaded}
                   onChange={(patch) => updateSet(we.id, s.id, patch)}
                   onComplete={() => handleComplete(we.id, s)}
-                  onDelete={() => removeSet(we.id, s.id)}
+                  onReopen={() => handleReopen(we.id, s)}
+                  onDelete={() => handleDelete(we.id, s, i)}
                   onLongPress={() => setNoteFor({ weId: we.id, setId: s.id })}
                 />
               ))}
+              </AnimatePresence>
             </div>
 
             {suggestion && (
@@ -353,7 +387,7 @@ export function ActiveSession({ onOpenTools, toolsOpen, onCloseTools }: { onOpen
             )}
 
             <div className="flex gap-2">
-              <Button variant="ghost" className="flex-1 justify-center py-2" onClick={() => addSet(we.id)}>
+              <Button variant="ghost" className="flex-1 justify-center py-2" onClick={() => { addSet(we.id); haptic('tap'); }}>
                 <span className="flex items-center gap-1 text-xs"><Plus size={14} /> {t('Set')}</span>
               </Button>
               <Button variant="ghost" className="justify-center py-2" onClick={() => openRest(we.restPresetSec ?? 90)}>
@@ -365,6 +399,7 @@ export function ActiveSession({ onOpenTools, toolsOpen, onCloseTools }: { onOpen
           </Sortable>
         );
       })}
+      </AnimatePresence>
       </SortableContext>
       </DndContext>
 
@@ -394,10 +429,10 @@ export function ActiveSession({ onOpenTools, toolsOpen, onCloseTools }: { onOpen
         open={focusMode}
         onExit={() => setFocusMode(false)}
         onComplete={handleComplete}
+        onReopen={handleReopen}
         onFinish={() => { setFocusMode(false); finish(); }}
       />
 
-      <RestTimer open={restOpen} onClose={() => setRestOpen(false)} autoStartSec={restSeed} nonce={restNonce} />
       <HeavyDrop drop={drop} onClose={() => { setDrop(null); if (restTimerEnabled) openRest(pendingRestSec.current); }} />
 
       {/* Exercise picker */}
@@ -438,7 +473,7 @@ export function ActiveSession({ onOpenTools, toolsOpen, onCloseTools }: { onOpen
       </Sheet>
 
       <Sheet open={toolsOpen} onClose={onCloseTools} title={t('Lifting tools')}><Tools /></Sheet>
-      <p className="text-center text-[11px] text-muted/60">{t('Swipe a set → to complete, ← to delete · long-press for notes · bodyweight')} {bodyweight}{t('kg used for rank scoring')}</p>
+      <p className="text-center text-[11px] text-muted/60">{t('Swipe a set → to complete or reopen, ← to delete · long-press for notes · bodyweight')} {bodyweight}{t('kg used for rank scoring')}</p>
     </div>
   );
 }
@@ -454,8 +489,15 @@ function Sortable({ id, children }: { id: string; children: (handle: Record<stri
     zIndex: isDragging ? 20 : undefined,
   };
   return (
-    <div ref={setNodeRef} style={style}>
-      {children({ ...attributes, ...listeners })}
-    </div>
+    <motion.div
+      ref={setNodeRef}
+      initial={{ opacity: 0, height: 0, overflow: 'hidden' }}
+      animate={{ opacity: 1, height: 'auto', transitionEnd: { overflow: 'visible' } }}
+      exit={{ opacity: 0, height: 0, marginTop: 0, overflow: 'hidden' }}
+      transition={{ duration: 0.24, ease: EASE_OUT }}
+    >
+      {/* dnd-kit owns this transform; framer must not touch the same element. */}
+      <div style={style}>{children({ ...attributes, ...listeners })}</div>
+    </motion.div>
   );
 }

@@ -49,6 +49,11 @@ interface WorkoutState {
   updateSet: (workoutExerciseId: string, setId: string, patch: Partial<SetEntry>) => void;
   removeSet: (workoutExerciseId: string, setId: string) => void;
   completeSet: (workoutExerciseId: string, setId: string) => void;
+  /** Take a tick back. The set keeps its numbers and its `counted` mark. */
+  reopenSet: (workoutExerciseId: string, setId: string) => void;
+  /** Put a deleted set or exercise back where it was (the Undo buttons). */
+  restoreSet: (workoutExerciseId: string, set: SetEntry, index: number) => void;
+  restoreExercise: (workoutId: string, exercise: WorkoutExercise, index: number) => void;
   linkSuperset: (idsInOrder: string[]) => void;
   reorderExercises: (orderedIds: string[]) => void;
   // Returns the saved workout plus any exercises that set a new all-time e1RM
@@ -300,7 +305,32 @@ export const useWorkout = create<WorkoutState>()(
       },
 
       completeSet: (weId, setId) => {
-        get().updateSet(weId, setId, { completed: true });
+        get().updateSet(weId, setId, { completed: true, counted: true });
+      },
+
+      reopenSet: (weId, setId) => {
+        get().updateSet(weId, setId, { completed: false, counted: true });
+      },
+
+      restoreSet: (weId, restored, index) => {
+        const a = get().active;
+        if (!a) return;
+        set({
+          active: {
+            ...a,
+            exercises: a.exercises.map((e) => {
+              if (e.id !== weId || e.sets.some((s) => s.id === restored.id)) return e;
+              return { ...e, sets: [...e.sets.slice(0, index), restored, ...e.sets.slice(index)] };
+            }),
+          },
+        });
+      },
+
+      restoreExercise: (workoutId, exercise, index) => {
+        const a = get().active;
+        // The Undo button can outlive the workout it belongs to.
+        if (!a || a.id !== workoutId || a.exercises.some((e) => e.id === exercise.id)) return;
+        set({ active: { ...a, exercises: [...a.exercises.slice(0, index), exercise, ...a.exercises.slice(index)] } });
       },
 
       linkSuperset: (idsInOrder) => {

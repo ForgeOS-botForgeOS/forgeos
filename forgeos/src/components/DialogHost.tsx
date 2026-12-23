@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useIsPresent } from 'framer-motion';
 import { AlertTriangle, HelpCircle, Pencil } from 'lucide-react';
 import { Button } from './ui';
 import { haptic } from '../lib/haptics';
@@ -16,21 +16,29 @@ import { MAX_INPUT, useDialog } from '../lib/dialog';
 // wherever you were when it closes.
 
 export function DialogHost() {
-  const t = useT();
   const current = useDialog((s) => s.current);
+  const tree = <AnimatePresence>{current && <DialogCard key={current.id} current={current} />}</AnimatePresence>;
+  const root = document.getElementById('phone-root');
+  return root ? createPortal(tree, root) : tree;
+}
+
+type OpenDialog = NonNullable<ReturnType<typeof useDialog.getState>['current']>;
+
+function DialogCard({ current }: { current: OpenDialog }) {
+  const t = useT();
+  const isPresent = useIsPresent();
   const close = useDialog((s) => s.close);
   const [value, setValue] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<Element | null>(null);
 
-  const req = current?.request;
-  const isText = req?.kind === 'text';
+  const req = current.request;
+  const isText = req.kind === 'text';
 
   useEffect(() => {
-    if (!current) return;
     returnFocus.current = document.activeElement;
-    setValue(req?.kind === 'text' ? req.defaultValue ?? '' : '');
+    setValue(req.kind === 'text' ? req.defaultValue ?? '' : '');
     // A frame's delay lets the entry animation start before focus scrolls it.
     const id = window.setTimeout(() => (inputRef.current ?? confirmRef.current)?.focus(), 60);
     return () => {
@@ -41,7 +49,7 @@ export function DialogHost() {
 
   // Escape always means "back out", whatever kind of dialog is open.
   useEffect(() => {
-    if (!current || !req) return;
+    if (!isPresent) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
@@ -50,9 +58,7 @@ export function DialogHost() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [current, req, close]);
-
-  if (!current || !req) return null;
+  }, [current, req, close, isPresent]);
 
   const cancel = () => { haptic('tap'); close(current.id, req.kind === 'confirm' ? false : null); };
   const trimmed = value.trim();
@@ -66,9 +72,8 @@ export function DialogHost() {
   const danger = req.kind === 'confirm' && req.tone === 'danger';
   const Icon = danger ? AlertTriangle : isText ? Pencil : HelpCircle;
 
-  const tree = (
-    <AnimatePresence>
-      <div className="absolute inset-0 z-[95] flex items-center justify-center p-6">
+  return (
+      <div style={{ pointerEvents: isPresent ? undefined : 'none' }} className="absolute inset-0 z-[95] flex items-center justify-center p-6">
         <motion.div
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
           onClick={cancel}
@@ -81,7 +86,7 @@ export function DialogHost() {
           aria-describedby={req.body ? 'dialog-body' : undefined}
           initial={{ opacity: 0, scale: 0.94, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.96, y: 8 }}
+          exit={{ opacity: 0, scale: 0.97, y: 6, transition: { duration: 0.14 } }}
           transition={{ type: 'spring', stiffness: 420, damping: 30 }}
           className="fx-card relative w-full max-w-[19rem] rounded-2xl border border-line bg-surface p-5 shadow-2xl"
         >
@@ -125,9 +130,5 @@ export function DialogHost() {
           </div>
         </motion.div>
       </div>
-    </AnimatePresence>
   );
-
-  const root = document.getElementById('phone-root');
-  return root ? createPortal(tree, root) : tree;
 }

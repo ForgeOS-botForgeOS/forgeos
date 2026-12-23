@@ -303,6 +303,61 @@ button {
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
 }
 
+/* --- Touch: every control answers the finger, on the frame it lands --------
+   `scale` is its own property, so this composes with whatever transform an
+   element already has. Controls that bring their own press (framer's whileTap,
+   Tailwind's active:scale) are left to it. */
+button,
+a,
+[role='button'],
+summary {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+button:not(.fx-btn, .fx-pill, .fx-toggle, [class*='active:scale'], :disabled),
+[role='button']:not([class*='active:scale']) {
+  transition-property: scale, color, background-color, border-color, opacity;
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+}
+button:not(.fx-btn, .fx-pill, .fx-toggle, [class*='active:scale'], :disabled):active,
+[role='button']:not([class*='active:scale']):active {
+  scale: 0.97;
+  transition-duration: 60ms;
+}
+
+/* --- Numbers that roll the way they went ---------------------------------- */
+@keyframes roll-up {
+  from { transform: translateY(55%); opacity: 0; }
+}
+@keyframes roll-down {
+  from { transform: translateY(-55%); opacity: 0; }
+}
+.roll-up { animation: roll-up 140ms cubic-bezier(0.23, 1, 0.32, 1); }
+.roll-down { animation: roll-down 140ms cubic-bezier(0.23, 1, 0.32, 1); }
+
+/* --- A set is done: the tick draws itself, a ring leaves the button and a
+   band of light crosses the row. Half a second, then it is out of the way. */
+@keyframes set-check {
+  from { stroke-dashoffset: 1; }
+}
+@keyframes set-ring {
+  from { transform: scale(1); opacity: 0.7; }
+  to { transform: scale(1.75); opacity: 0; }
+}
+@keyframes set-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+.set-check { stroke-dasharray: 1; animation: set-check 260ms cubic-bezier(0.65, 0, 0.35, 1); }
+.set-ring { border: 2px solid rgb(var(--success)); animation: set-ring 480ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+.set-sweep {
+  background: linear-gradient(100deg, transparent 20%, rgb(var(--success) / 0.28) 50%, transparent 80%);
+  animation: set-sweep 560ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.ui-a11y .set-ring,
+.ui-a11y .set-sweep { display: none; }
+
 /* Vinyl/CD spin for the music player disc (own keyframe so it never depends on
    a Tailwind animate-spin utility being present). Reduced-motion freezes it. */
 @keyframes cd-spin {
@@ -859,8 +914,9 @@ button {
 @keyframes v2-wipe {
   from {
     opacity: 0;
-    clip-path: inset(0 100% 0 0);
-    transform: translateX(-6px);
+    /* --nav-dir (AppMain): sections open from the side the screen came from. */
+    clip-path: inset(0 calc((1 - var(--nav-dir, -1)) * 50%) 0 calc((1 + var(--nav-dir, -1)) * 50%));
+    transform: translateX(calc(var(--nav-dir, -1) * 6px));
   }
   60% {
     opacity: 1;

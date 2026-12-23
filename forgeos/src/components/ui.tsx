@@ -1,8 +1,9 @@
-import { forwardRef, useEffect, useState } from 'react';
+import { forwardRef, useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence, useDragControls } from 'framer-motion';
+import { motion, AnimatePresence, useDragControls, useMotionValue, useTransform } from 'framer-motion';
+import { EASE_OUT, SPRING_SHEET, sheetCloses } from '../lib/motion';
 import { useSettings } from '../state/settingsStore';
 import { useT } from '../lib/i18n';
 
@@ -191,6 +192,14 @@ export function Sheet({
   // controls) so the body can scroll freely — putting `drag` on the scroll
   // container itself swallows vertical scrolling.
   const dragControls = useDragControls();
+  // Only a press that began on the backdrop closes the sheet. The finger that
+  // opened it with a long press is still down, and its release lands here.
+  const pressedHere = useRef(false);
+  const dragStart = useRef(0);
+  useEffect(() => { if (open) pressedHere.current = false; }, [open]);
+  const panelY = useMotionValue<number | string>(0);
+  // The page behind lights up again as the sheet is pulled away.
+  const pulledDim = useTransform(panelY, (v) => (typeof v === 'number' ? Math.max(0.25, 1 - Math.max(0, v) / 480) : 1));
   // Portal to the phone root so the sheet always covers the FULL frame. Screen
   // wrappers animate `y` (a CSS transform), which would otherwise trap this
   // `absolute` sheet inside the screen's (often short) box and cut it off.
@@ -204,30 +213,50 @@ export function Sheet({
   }, [open, onClose]);
 
   const root = (typeof document !== 'undefined' && document.getElementById('phone-root')) || null;
+  // A sheet on its way out lets touches through: the tap you make next belongs
+  // to the page, not to something that is already leaving.
   const tree = (
+    <div className="absolute inset-0 z-50" style={{ pointerEvents: open ? 'auto' : 'none' }}>
     <AnimatePresence>
       {open && (
-        <div className="absolute inset-0 z-50 flex items-end" onClick={onClose}>
+        <div
+          className="absolute inset-0 flex items-end"
+          onPointerDown={() => { pressedHere.current = true; }}
+          onClick={(e) => { if (pressedHere.current || e.detail === 0) onClose(); }}
+        >
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-          />
+            exit={{ opacity: 0, transition: { duration: 0.18 } }}
+            className="absolute inset-0"
+          >
+            <motion.div style={{ opacity: pulledDim }} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+          </motion.div>
           <motion.div
             role="dialog"
             aria-modal="true"
             aria-label={title}
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
-            exit={{ y: '100%' }}
-            transition={{ type: 'spring', stiffness: 360, damping: 34 }}
+            exit={{ y: '100%', transition: { duration: 0.22, ease: [0.32, 0.72, 0, 1] } }}
+            transition={SPRING_SHEET}
+            style={{ y: panelY }}
             drag="y"
             dragListener={false}
             dragControls={dragControls}
             dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0, bottom: 0.4 }}
-            onDragEnd={(_, info) => { if (info.offset.y > 120) onClose(); }}
+            // Glued to the finger on the way down. A flick closes it as surely as
+            // a long pull, and pulling back up at the end keeps it open.
+            dragElastic={{ top: 0.04, bottom: 1 }}
+            onDragStart={() => { dragStart.current = performance.now(); }}
+            onDragEnd={(_, info) => {
+              // framer reads the last frames only, which on a busy phone can miss
+              // a flick altogether; a quick gesture's overall speed cannot lie.
+              const ms = performance.now() - dragStart.current;
+              const overall = ms < 350 ? (info.offset.y / Math.max(16, ms)) * 1000 : 0;
+              const speed = info.velocity.y < 0 ? info.velocity.y : Math.max(info.velocity.y, overall);
+              if (sheetCloses(info.offset.y, speed)) onClose();
+            }}
             className="fx-sheet relative flex max-h-[85%] w-full flex-col rounded-t-2xl bg-surface border-t border-line"
             onClick={(e) => e.stopPropagation()}
           >
@@ -245,6 +274,7 @@ export function Sheet({
         </div>
       )}
     </AnimatePresence>
+    </div>
   );
   return root ? createPortal(tree, root) : tree;
 }
@@ -312,9 +342,21 @@ export function Fold({ icon, title, summary, children, hidden = false, defaultOp
         {icon && <span className="shrink-0 text-muted">{icon}</span>}
         <span className="flex-1 min-w-0 text-sm font-semibold">{title}</span>
         {summary && !open && <span className="max-w-[45%] truncate text-xs text-muted">{summary}</span>}
-        <ChevronDown size={16} className={`shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown size={16} className={`shrink-0 text-muted transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
       </button>
-      {open && <div className="mt-2">{children}</div>}
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            initial={{ height: 0, opacity: 0, overflow: 'hidden' }}
+            // Unclipped once open, so focus rings and pickers can reach past it.
+            animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }}
+            exit={{ height: 0, opacity: 0, overflow: 'hidden' }}
+            transition={{ duration: 0.24, ease: EASE_OUT }}
+          >
+            <div className="pt-2">{children}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 }

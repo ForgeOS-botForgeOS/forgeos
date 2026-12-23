@@ -47,6 +47,7 @@ const DEFAULTS: Settings = {
   autoImportWorkouts: true,
   prefillWeights: true,
   restTimerEnabled: true,
+  keepAwake: true,
   voiceCoach: false,
   showProgressCharts: true,
   setRowDetail: 'subtarget',

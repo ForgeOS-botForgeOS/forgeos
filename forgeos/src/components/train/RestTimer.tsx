@@ -1,8 +1,10 @@
 import { useT } from '../../lib/i18n';
 import { useEffect, useRef, useState } from 'react';
-import { motion, useMotionValue } from 'framer-motion';
+import { AnimatePresence, motion, useMotionValue } from 'framer-motion';
 import { Timer, X, Plus, Minus, Pause, Play } from 'lucide-react';
 import { haptic } from '../../lib/haptics';
+import { isRestOver, restLeftMs, restSeconds, type RestClock } from '../../lib/restClock';
+import { useRest } from '../../state/restStore';
 
 // Remembers where you last dragged the pill, so it stays put across the
 // back-to-back re-opens between sets (module-scoped = one workout session).
@@ -33,20 +35,29 @@ function beep() {
   } catch { /* audio not available — haptic still fires */ }
 }
 
-// `autoStartSec` (when > 0) starts a countdown the moment the timer opens —
-// e.g. fired automatically right after you complete a set, seeded from that
-// exercise's rest preset. `nonce` changes on every open so back-to-back sets
-// restart the clock cleanly.
-export function RestTimer({ open, onClose, autoStartSec = 0, nonce }: { open: boolean; onClose: () => void; autoStartSec?: number; nonce?: number }) {
+/** A rest that ended longer ago than this while the phone slept makes no noise. */
+const LATE_MS = 5000;
+const LINGER_MS = 4500;
+
+// The rest countdown pill. Mounted once in the app shell and driven by
+// restStore, so it keeps counting on every screen; the time left is always
+// worked out from the real clock (lib/restClock).
+export function RestTimer() {
+  const clock = useRest((s) => s.clock);
+  return <AnimatePresence>{clock && <RestPill key="rest" clock={clock} />}</AnimatePresence>;
+}
+
+function RestPill({ clock }: { clock: RestClock }) {
   const tr = useT();
-  const [remaining, setRemaining] = useState(0);
-  const [total, setTotal] = useState(0); // the countdown we started from — drives the ring
-  const [running, setRunning] = useState(false);
+  const { toggle, bump, close } = useRest.getState();
+  const [now, setNow] = useState(() => Date.now());
+  const running = clock.endsAt != null && !isRestOver(clock, now);
+  const done = isRestOver(clock, now);
+  const announced = useRef<RestClock | null>(null);
   // When the pill is parked against an edge it shrinks to a tidy chip that
   // tucks into the corner instead of sitting big in the middle of the workout.
   const [compact, setCompact] = useState(false);
   const [side, setSide] = useState<'left' | 'right' | 'top' | 'none'>('none');
-  const ref = useRef<number | null>(null);
   const frameRef = useRef<HTMLElement | null>(null);
   const pillRef = useRef<HTMLDivElement | null>(null);
   const x = useMotionValue(lastPos.x);
@@ -67,67 +78,35 @@ export function RestTimer({ open, onClose, autoStartSec = 0, nonce }: { open: bo
     setSide(nearLeft ? 'left' : nearRight ? 'right' : nearTop ? 'top' : 'none');
     setCompact(nearLeft || nearRight || nearTop);
   };
-  // Restore the docked/compact look when the timer re-opens at a saved position.
-  useEffect(() => { if (open) senseEdge(); }, [open, nonce]);
+  // Restore the docked/compact look when the pill comes back at a saved spot.
+  useEffect(() => { senseEdge(); }, []);
 
-  // Each time the timer is (re)opened after a set, auto-start from the preset.
+  // Look at the clock four times a second, and the moment the phone wakes up.
   useEffect(() => {
-    if (open && autoStartSec > 0) {
-      setRemaining(autoStartSec);
-      setTotal(autoStartSec);
-      setRunning(true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, nonce]);
+    const look = () => setNow(Date.now());
+    look();
+    if (clock.endsAt == null) return;
+    const id = window.setInterval(look, 250);
+    document.addEventListener('visibilitychange', look);
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', look); };
+  }, [clock]);
 
+  // Over: say so once, then tidy up.
   useEffect(() => {
-    if (running && remaining > 0) {
-      ref.current = window.setInterval(() => {
-        setRemaining((r) => {
-          if (r <= 1) {
-            haptic('rest-done');
-            beep();
-            setRunning(false);
-            return 0;
-          }
-          return r - 1;
-        });
-      }, 1000);
+    if (!done) return;
+    if (announced.current !== clock) {
+      announced.current = clock;
+      if (clock.endsAt == null || Date.now() - clock.endsAt < LATE_MS) { haptic('rest-done'); beep(); }
     }
-    return () => {
-      if (ref.current) window.clearInterval(ref.current);
-    };
-  }, [running, remaining]);
+    const id = window.setTimeout(close, LINGER_MS);
+    return () => window.clearTimeout(id);
+  }, [done, clock, close]);
 
-  // Once rest is actually over, tidy up on its own so the pill never lingers.
-  useEffect(() => {
-    if (open && total > 0 && remaining === 0 && !running) {
-      const id = window.setTimeout(onClose, 4500);
-      return () => window.clearTimeout(id);
-    }
-  }, [open, total, remaining, running, onClose]);
-
-  if (!open) return null;
-  const mm = String(Math.floor(remaining / 60)).padStart(2, '0');
-  const ss = String(remaining % 60).padStart(2, '0');
-  const done = remaining === 0 && !running;
-  const frac = total > 0 ? Math.max(0, Math.min(1, remaining / total)) : 0;
-
-  // Adjust the clock; snapping to 0 stops it (no more stuck "running at 0:00").
-  const bump = (delta: number) => {
-    setRemaining((r) => {
-      const n = Math.max(0, r + delta);
-      if (n === 0) setRunning(false);
-      return n;
-    });
-    if (delta > 0) { setTotal((t) => Math.max(t, remaining + delta)); setRunning(true); }
-    haptic('tap');
-  };
-  const toggle = () => {
-    if (remaining === 0) { const t = total || 60; setTotal(t); setRemaining(t); setRunning(true); }
-    else setRunning((r) => !r);
-    haptic('tap');
-  };
+  const secs = restSeconds(clock, now);
+  const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+  const ss = String(secs % 60).padStart(2, '0');
+  const frac = clock.totalMs > 0 ? restLeftMs(clock, now) / clock.totalMs : 0;
+  const lastSeconds = running && secs <= 5;
 
   // Scale toward whichever edge it's docking to, so shrinking pulls it neatly
   // into the corner rather than away from it.
@@ -150,31 +129,30 @@ export function RestTimer({ open, onClose, autoStartSec = 0, nonce }: { open: bo
         style={{ x, y }}
         onDrag={senseEdge}
         onDragEnd={() => { lastPos = { x: x.get(), y: y.get() }; senseEdge(); }}
-        initial={{ opacity: 0, scale: 0.9 }}
+        initial={{ opacity: 0, scale: 0.92 }}
         animate={{ opacity: 1, scale: compact ? 0.82 : 1 }}
-        exit={{ opacity: 0, scale: 0.9 }}
+        exit={{ opacity: 0, scale: 0.94, transition: { duration: 0.15 } }}
         transition={{ type: 'spring', stiffness: 420, damping: 34 }}
         className={`pointer-events-auto max-w-sm touch-none cursor-grab active:cursor-grabbing ${originClass}`}
       >
         <div className="relative overflow-hidden rounded-full bg-surface-2/95 border border-line backdrop-blur px-2 py-1.5 flex items-center gap-2 shadow-lg">
           {/* subtle depleting fill so progress reads at a glance */}
-          <motion.div
-            className={`absolute inset-y-0 left-0 ${done ? 'bg-success/20' : 'bg-accent/15'}`}
-            animate={{ width: `${frac * 100}%` }}
-            transition={{ duration: 0.9, ease: 'linear' }}
+          <div
+            className={`absolute inset-0 origin-left ${done ? 'bg-success/20' : 'bg-accent/15'}`}
+            style={{ transform: `scaleX(${done ? 1 : frac})`, transition: 'transform 260ms linear, background-color 200ms ease' }}
           />
           <span className="relative flex items-center gap-1.5 pl-2">
             <Timer size={14} className={done ? 'text-success' : 'text-accent'} />
-            <span className={`font-mono font-bold tabular-nums text-lg leading-none ${done ? 'text-success' : ''}`}>{mm}:{ss}</span>
+            <span className={`font-mono font-bold tabular-nums text-lg leading-none ${done ? 'text-success' : lastSeconds ? 'text-accent' : ''}`}>{mm}:{ss}</span>
           </span>
-          {!compact && <span className="relative text-[11px] text-muted">{done ? 'go 💪' : 'rest'}</span>}
+          {!compact && <span className="relative text-[11px] text-muted">{done ? tr('go 💪') : tr('rest')}</span>}
           <div className="relative ml-auto flex items-center gap-0.5">
-            {!compact && <button onClick={() => bump(-15)} aria-label={tr('Minus 15 seconds')} className="w-8 h-8 rounded-full flex items-center justify-center text-muted active:scale-90"><Minus size={15} /></button>}
-            {!compact && <button onClick={() => bump(15)} aria-label={tr('Plus 15 seconds')} className="w-8 h-8 rounded-full flex items-center justify-center text-muted active:scale-90"><Plus size={15} /></button>}
-            <button onClick={toggle} aria-label={running ? tr('Pause') : tr('Start')} className="w-8 h-8 rounded-full bg-accent text-black flex items-center justify-center active:scale-90">
+            {!compact && <button onClick={() => { bump(-15); haptic('tap'); }} aria-label={tr('Minus 15 seconds')} className="w-8 h-8 rounded-full flex items-center justify-center text-muted active:scale-90"><Minus size={15} /></button>}
+            {!compact && <button onClick={() => { bump(15); haptic('tap'); }} aria-label={tr('Plus 15 seconds')} className="w-8 h-8 rounded-full flex items-center justify-center text-muted active:scale-90"><Plus size={15} /></button>}
+            <button onClick={() => { toggle(); haptic('tap'); }} aria-label={running ? tr('Pause') : tr('Start')} className="w-8 h-8 rounded-full bg-accent text-black flex items-center justify-center active:scale-90">
               {running ? <Pause size={15} /> : <Play size={15} />}
             </button>
-            <button onClick={onClose} aria-label={tr('Close rest timer')} className="w-8 h-8 rounded-full flex items-center justify-center text-muted active:scale-90"><X size={15} /></button>
+            <button onClick={close} aria-label={tr('Close rest timer')} className="w-8 h-8 rounded-full flex items-center justify-center text-muted active:scale-90"><X size={15} /></button>
           </div>
         </div>
       </motion.div>
