@@ -26,7 +26,7 @@
   <body>
     <main>
       <h1>ForgeOS Privacy Policy</h1>
-      <p class="muted">Last updated: 13 December 2026 · Applies to the ForgeOS web app and the ForgeOS Android app.</p>
+      <p class="muted">Last updated: 24 December 2026 · Applies to the ForgeOS web app and the ForgeOS Android app.</p>
 
       <div class="box">
         <p><strong>The short version.</strong> ForgeOS keeps your training, food and health data <strong>on your own device</strong>. There are no ads, no analytics and no tracking of any kind. The app contains no advertising or analytics SDK at all. Data leaves your device only for features you switch on: signing in, syncing with friends, scanning a photo or barcode, or asking the AI trainer. You can export everything and delete everything from inside the app.</p>
@@ -51,7 +51,7 @@
         <tr><th>Feature</th><th>What is sent</th><th>Who receives it</th></tr>
         <tr><td>Sign in (optional)</td><td>Email address, or a Google sign-in token; an anonymous guest session if you skip it</td><td>Supabase (EU region), and Google if you use Google sign-in</td></tr>
         <tr><td>Cloud sync, friends, feed, leaderboard, races, duels (optional)</td><td>Your display name, training summaries, PRs, posts you write, rank/XP, and a backup of your app data if you turn cloud backup on</td><td>Supabase (EU region)</td></tr>
-        <tr><td>Meal or cardio photo scanning (optional)</td><td>The photo, downscaled and re-encoded on your device so that camera metadata (including GPS coordinates) is removed first, plus any description you type</td><td>Cloudflare Workers AI</td></tr>
+        <tr><td>Meal or cardio photo scanning (optional)</td><td>The photo (for a meal, one or two), downscaled and re-encoded on your device so that camera metadata (including GPS coordinates) is removed first, plus any description you type and the names of foods you corrected after earlier scans</td><td>Cloudflare Workers AI</td></tr>
         <tr><td>Barcode scanning and food search</td><td>The barcode number, or the food words you type</td><td>Open Food Facts (and USDA FoodData Central, via our server)</td></tr>
         <tr><td>“Talk to your trainer” (optional, consent screen first)</td><td>Your question plus a summary of your training context: first name, age, sex, height, weight, goal, targets, recent sessions, best lifts, sleep/readiness. Never your email, account id, friend code or gym location</td><td>Groq and/or Google (Gemini), through our own endpoint hosted on Vercel</td></tr>
         <tr><td>Spotify (optional)</td><td>An OAuth login with Spotify; playback control only</td><td>Spotify</td></tr>

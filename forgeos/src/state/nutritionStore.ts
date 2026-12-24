@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { FoodEntry } from '../types';
+import type { FoodEntry, ScanFix } from '../types';
 import { localDateKey } from '../lib/dateKey';
 import { dayEntries, sumMacros, type NewEntry } from '../lib/nutrition/diary';
 import type { CustomFood, MyRecipe } from '../lib/nutrition/foodSearch';
@@ -49,9 +49,14 @@ interface NutritionState {
   learned: Record<string, SavedMeal>;
   learn: (m: Omit<SavedMeal, 'id'>) => void;
   getLearned: (name: string) => SavedMeal | null;
+  /** Foods the photo AI got wrong and you renamed, newest first. */
+  scanFixes: ScanFix[];
+  addScanFix: (fix: ScanFix) => void;
 }
 
 const normalize = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+/** As many as the server reads: only recent mistakes are worth repeating. */
+const MAX_SCAN_FIXES = 8;
 const clamp = (n: number) => (Number.isFinite(n) ? Math.max(0, n) : 0);
 
 export const useNutrition = create<NutritionState>()(
@@ -113,12 +118,16 @@ export const useNutrition = create<NutritionState>()(
         set({ learned: { ...get().learned, [key]: { id: key, ...m } } });
       },
       getLearned: (name) => {
-        const key = normalize(name);
-        const lm = get().learned;
-        if (lm[key]) return lm[key];
-        // loose match: a learned name contained in the scanned name (or vice-versa)
-        const hit = Object.keys(lm).find((k) => k.length > 3 && (key.includes(k) || k.includes(key)));
-        return hit ? lm[hit] : null;
+        // Exact names only: "milk" is not "buttermilk", and a remembered portion
+        // belongs to that portion.
+        return get().learned[normalize(name)] ?? null;
+      },
+      scanFixes: [],
+      addScanFix: ({ from, to }) => {
+        const a = from.trim().slice(0, 60);
+        const b = to.trim().slice(0, 60);
+        if (!a || !b || normalize(a) === normalize(b)) return;
+        set({ scanFixes: [{ from: a, to: b }, ...get().scanFixes.filter((f) => normalize(f.from) !== normalize(a))].slice(0, MAX_SCAN_FIXES) });
       },
       todaysEntries: () => dayEntries(get().log, todayKey()),
       todaysTotals: () => sumMacros(get().todaysEntries()),

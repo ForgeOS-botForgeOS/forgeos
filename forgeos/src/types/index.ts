@@ -384,7 +384,30 @@ export interface FoodItem {
 export interface ScanResult extends FoodItem {
   confidence: number;
   tip: string;
-  items?: FoodItem[]; // per-food breakdown
+  items?: ScanItem[]; // per-food breakdown
+}
+
+/** One food found in a photo: what it is, how the AI knows, and how sure it is. */
+export interface ScanItem extends FoodItem {
+  /** English name the numbers were looked up by; `label` is the one to show. */
+  food?: string;
+  label?: string;
+  /** The visual evidence, in the app's language. */
+  why?: string;
+  /** The look-alike it could be instead. */
+  maybe?: string;
+  grams?: number;
+  gramsLow?: number;
+  gramsHigh?: number;
+  confidence?: number;
+  /** [kcal, protein, carbs, fat, sugar] per 100 g. */
+  per100?: [number, number, number, number, number];
+}
+
+/** "You called it X, it was Y": sent with the next photo so it is not repeated. */
+export interface ScanFix {
+  from: string;
+  to: string;
 }
 
 export interface CardioScan {

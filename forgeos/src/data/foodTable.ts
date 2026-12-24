@@ -1,6 +1,6 @@
 // Per-100 g (or 100 ml) macros for generic foods: [kcal, protein, carbs, fat, sugar].
 //
-// This is the same curated table the vision Worker uses (`worker/src/index.js`)
+// This is the same curated table the vision Worker uses (`worker/src/foods.js`)
 // — kept here as well so a typed food description resolves instantly, offline,
 // with no round trip. Generic whole foods live here on purpose: crowd-sourced
 // databases are full of branded near-misses for words like "rice" or "chicken",
@@ -169,4 +169,17 @@ export const FOOD_TABLE: Readonly<Record<string, Per100g>> = {
   'lemonade': [40, 0, 10, 0, 9], 'ginger ale': [38, 0, 9, 0, 9], 'kombucha': [29, 0, 7, 0, 6], 'mojito': [120, 0, 14, 0, 12],
   'cider': [49, 0, 5, 0, 5], 'champagne': [76, 0.2, 1.4, 0, 1], 'espresso': [9, 0.1, 1.7, 0.2, 0], 'mocha': [94, 3, 14, 3, 12],
   'frappuccino': [140, 3, 26, 3, 25], 'acai bowl': [120, 2, 22, 4, 14], 'overnight oats': [130, 5, 20, 4, 6],
+
+  // ---- Central European kitchen (2026-12-24) ----
+  // Typical cooked recipes, rounded. Keep in step with worker/src/foods.js.
+  'bryndzove halusky': [190, 7, 24, 7.5, 1], 'potato dumplings with sheep cheese': [190, 7, 24, 7.5, 1], 'halusky': [150, 4, 31, 0.8, 0.5],
+  'bryndza': [265, 17, 1.5, 21, 1.5], 'steamed bread dumpling': [225, 7.5, 45, 1.5, 2], 'bread dumpling': [225, 7.5, 45, 1.5, 2],
+  'potato dumpling': [150, 3.5, 32, 0.6, 0.6], 'svickova sauce': [110, 2, 9, 7.5, 4], 'segedin goulash': [125, 8, 5, 8.5, 2],
+  'paprika chicken': [140, 13, 4, 8, 2], 'dill sauce': [95, 2, 8, 6, 2.5], 'lentil stew': [105, 6, 14, 2.8, 1.5], 'bean soup': [70, 4, 8, 2.5, 1.2],
+  'sauerkraut soup': [55, 3, 4, 3, 1.5], 'garlic soup': [45, 1.5, 5, 2, 0.6], 'chicken noodle soup': [40, 3, 4, 1.2, 0.6], 'potato pancake': [225, 4.5, 27, 11, 1],
+  'fried cheese': [330, 18, 18, 21, 1.5], 'breaded pork schnitzel': [265, 19, 14, 15, 0.8], 'breaded chicken schnitzel': [240, 21, 13, 12, 0.7],
+  'potato salad with mayonnaise': [165, 3, 14, 11, 2.5], 'langos': [310, 7, 40, 14, 2], 'parene buchty': [260, 6.5, 47, 5, 13], 'steamed bun': [260, 6.5, 47, 5, 13],
+  'poppy seed noodles': [250, 7, 40, 7, 13], 'strudel': [240, 3.5, 34, 10, 17], 'cottage cheese spread': [170, 9, 4, 13, 3],
+  'klobasa': [330, 15, 2, 29, 0.8], 'parky': [270, 12, 2, 24, 0.8], 'parenica': [285, 24, 1.5, 20, 1], 'korbacik': [290, 24, 2, 20, 1],
+  'open sandwich': [220, 9, 20, 12, 2.5], 'bread roll': [285, 9, 56, 2.5, 3], 'tvaroh': [115, 13, 4, 5, 4],
 };

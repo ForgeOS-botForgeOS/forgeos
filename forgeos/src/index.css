@@ -1339,3 +1339,14 @@ button:not(.fx-btn, .fx-pill, .fx-toggle, [class*='active:scale'], :disabled):ac
 /* Bigger-controls mode: the row is a primary tap target, so it gets the floor
    too — but as padding, since a list row must not become 48px of empty space. */
 .ui-a11y .fx-row { min-height: 52px; }
+
+/* A band of light passes over the photo while the AI looks at it. */
+.food-scanning::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 35%, rgb(var(--accent) / 0.45) 50%, transparent 65%);
+  animation: food-scan 1.6s cubic-bezier(0.77, 0, 0.175, 1) infinite alternate;
+}
+@keyframes food-scan { from { transform: translateY(-60%); } to { transform: translateY(60%); } }
+@media (prefers-reduced-motion: reduce) { .food-scanning::after { animation: none; opacity: 0.4; } }

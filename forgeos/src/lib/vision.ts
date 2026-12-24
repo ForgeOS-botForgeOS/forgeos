@@ -1,4 +1,4 @@
-import type { ScanResult, CardioScan } from '../types';
+import type { ScanResult, ScanItem, ScanFix, CardioScan, Language } from '../types';
 import { prepareImage } from './upload';
 import { displayTitle } from './sanitize';
 
@@ -40,25 +40,14 @@ export async function scanCardio(file: File, source: CardioSource = 'machine'): 
   return out as CardioScan;
 }
 
-const MOCK_MEALS: ScanResult[] = [
-  { name: 'Grilled chicken, rice & broccoli', calories: 540, proteinG: 48, carbsG: 55, fatG: 12, sugarG: 4, confidence: 0.88, tip: 'Solid recomp plate: lean protein with slow carbs.' },
-  { name: 'Salmon poke bowl', calories: 620, proteinG: 38, carbsG: 60, fatG: 24, sugarG: 9, confidence: 0.81, tip: 'Omega-3s aid recovery; watch the sauce sugar.' },
-  { name: 'Beef burger & fries', calories: 980, proteinG: 42, carbsG: 78, fatG: 52, sugarG: 11, confidence: 0.74, tip: 'High calorie: great on a hard training day.' },
-  { name: 'Greek yoghurt, berries & granola', calories: 320, proteinG: 24, carbsG: 38, fatG: 8, sugarG: 18, confidence: 0.85, tip: 'Strong protein breakfast; granola drives the sugar up.' },
-  { name: 'Oats, banana & peanut butter', calories: 430, proteinG: 16, carbsG: 58, fatG: 16, sugarG: 14, confidence: 0.83, tip: 'Great pre-session fuel.' },
-];
-
 // The note is pasted into a model prompt, so it is trimmed to one plain line
 // of bounded length: braces and newlines would fight the JSON-only instruction
 // the prompt ends with.
+const SCAN_TIMEOUT_MS = 45_000;
 const MAX_NOTE_CHARS = 200;
 export function cleanNote(note?: string): string | undefined {
   const clean = String(note ?? '').replace(/[{}\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_NOTE_CHARS);
   return clean || undefined;
-}
-
-export function estimateMock(file: File): ScanResult {
-  return withItems(MOCK_MEALS[file.size % MOCK_MEALS.length]);
 }
 
 /**
@@ -66,55 +55,76 @@ export function estimateMock(file: File): ScanResult {
  * note, so they are third-party text on a direct path to the screen — capped
  * and stripped of anything invisible before anyone sees them.
  */
+function sanitiseItem(it: ScanItem): ScanItem {
+  const per100 = Array.isArray(it.per100) && it.per100.length === 5 && it.per100.every((v) => Number.isFinite(v) && v >= 0) ? it.per100 : undefined;
+  const grams = Number(it.grams) > 0 ? Math.round(Number(it.grams)) : undefined;
+  return {
+    name: displayTitle(it.name, 'Item'),
+    calories: amount(it.calories), proteinG: amount(it.proteinG), carbsG: amount(it.carbsG), fatG: amount(it.fatG), sugarG: amount(it.sugarG),
+    // Without a weight the per-100g numbers have nothing to multiply.
+    ...(grams ? { grams, per100, gramsLow: Number(it.gramsLow) || grams, gramsHigh: Number(it.gramsHigh) || grams } : {}),
+    ...(it.label ? { label: displayTitle(it.label), food: displayTitle(it.food ?? it.name) } : {}),
+    ...(it.why ? { why: displayTitle(it.why) } : {}),
+    ...(it.maybe ? { maybe: displayTitle(it.maybe) } : {}),
+    ...(Number.isFinite(it.confidence) ? { confidence: Math.max(0, Math.min(1, Number(it.confidence))) } : {}),
+  };
+}
+const amount = (v: unknown) => Math.max(0, Math.round(Number(v) || 0));
+
 function sanitiseScan(r: ScanResult): ScanResult {
+  const whole: ScanItem = { name: r.name, calories: r.calories, proteinG: r.proteinG, carbsG: r.carbsG, fatG: r.fatG, sugarG: r.sugarG };
   return {
     ...r,
     name: displayTitle(r.name, 'Meal'),
     tip: displayTitle(r.tip),
-    items: r.items?.map((it) => ({ ...it, name: displayTitle(it.name, 'Item') })),
+    items: (r.items?.length ? r.items : [whole]).map(sanitiseItem),
   };
 }
 
-// Guarantee a per-item breakdown (fallback: the whole result as one item).
-function withItems(r: ScanResult): ScanResult {
-  if (Array.isArray(r.items) && r.items.length) return r;
-  return { ...r, items: [{ name: r.name, calories: r.calories, proteinG: r.proteinG, carbsG: r.carbsG, fatG: r.fatG, sugarG: r.sugarG }] };
-}
+export type VisionFailure = 'not-food' | 'busy' | 'offline' | 'failed';
 
 export class VisionError extends Error {
-  constructor(message: string, readonly status?: number) {
+  constructor(message: string, readonly status?: number, readonly reason: VisionFailure = 'failed') {
     super(message);
   }
 }
 
+export interface MealScanOptions {
+  /** What the person says the food is: identification is where a photo is weakest. */
+  note?: string;
+  /** Language for the names and explanations that come back. */
+  lang?: Language;
+  /** Earlier mistakes the person corrected, so they are not repeated. */
+  fixes?: ScanFix[];
+}
+
 /**
- * Read a meal photo.
+ * Read a meal from one or two photos of it (the second is another angle of the
+ * same plate, which is what makes the height, and so the weight, visible).
  *
- * `note` is what the user says the food is ("chicken curry, homemade, rice on
- * the side"). It goes to the model as a hint, because identifying the food is
- * the half of the job a photo is worst at — the model can still see the
- * portions. Typing a description with no photo at all is handled entirely
+ * Fails with a reason instead of making a meal up: a diary entry nobody ate is
+ * worse than no entry. Typing a description with no photo at all is handled
  * on-device by `lib/foodDescribe.ts`.
  */
-export async function scanMeal(file: File, note?: string): Promise<ScanResult> {
-  const { base64: data, mime } = await prepareImage(file);
-  const hint = cleanNote(note);
+export async function scanMeal(files: File[], { note, lang, fixes }: MealScanOptions = {}): Promise<ScanResult> {
+  const [first, second] = await Promise.all(files.slice(0, 2).map((f) => prepareImage(f)));
+  if (!WORKER_URL) throw new VisionError('No vision endpoint configured.');
 
-  // 1) Free Cloudflare Worker (Workers AI) if configured.
-  if (WORKER_URL) {
-    const res = await fetch(WORKER_URL, {
+  let res: Response;
+  try {
+    res = await fetch(WORKER_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image: data, mime, mode: 'food', note: hint }),
+      body: JSON.stringify({ image: first.base64, image2: second?.base64, mime: first.mime, mode: 'food', note: cleanNote(note), lang, fixes }),
+      signal: AbortSignal.timeout?.(SCAN_TIMEOUT_MS),
     });
-    if (!res.ok) throw new VisionError(`Vision worker error ${res.status}.`, res.status);
-    const out = await res.json();
-    if (out.error) throw new VisionError(String(out.error));
-    out.confidence = Math.max(0, Math.min(1, out.confidence ?? 0.6));
-    return withItems(sanitiseScan(out as ScanResult));
+  } catch {
+    throw new VisionError('Vision worker unreachable.', undefined, navigator.onLine === false ? 'offline' : 'failed');
   }
-
-  // 2) No Worker configured → honest mock so the screen still works offline.
-  await new Promise((r) => setTimeout(r, 900));
-  return estimateMock(file);
+  if (!res.ok) throw new VisionError(`Vision worker error ${res.status}.`, res.status, res.status === 429 ? 'busy' : 'failed');
+  const out = await res.json();
+  if (out.error) throw new VisionError(String(out.error));
+  if (out.notFood) throw new VisionError('No food in the photo.', undefined, 'not-food');
+  out.confidence = Math.max(0, Math.min(1, out.confidence ?? 0.6));
+  return sanitiseScan(out as ScanResult);
 }

@@ -5,7 +5,7 @@ neither needs a credit card.
 
 | Endpoint | What it does | Keys needed |
 | --- | --- | --- |
-| `POST /` | Vision: meal photos → macros, cardio consoles → stats (LLaVA on Workers AI) | none |
+| `POST /` | Vision: meal photos → foods, evidence, weight range and macros; cardio consoles → stats (Gemma 4 on Workers AI, LLaVA as fallback) | none |
 | `POST /trainer` | "Talk to your trainer" chat | none, but better with one |
 
 The app finds both from a single env var, `VITE_VISION_API_URL` (the Worker's
@@ -17,6 +17,22 @@ base URL) — the trainer path is appended automatically.
 cd worker
 npx wrangler deploy
 ```
+
+## How a meal photo is read
+
+`src/food.js` holds the instructions and the rules for believing the answer (all
+pure, tested from `forgeos/src/lib/visionWorker.test.ts`); `src/foods.js` is the
+per-100 g table, kept identical to `forgeos/src/data/foodTable.ts` by a test.
+
+- The model names foods, says what it saw and gives a weight range. Calories come
+  from the table when both describe the same food, else from the model's own
+  per-100 g values if they are physically possible.
+- `image2` (optional) is the same meal from a second angle; `fixes` are names the
+  person corrected before.
+- No food found means `{"notFood": true}`. It never makes a meal up.
+- Free tier: 10,000 neurons a day, shared with the trainer fallback. Only use
+  vision models licensed for the EU (not Meta's Llama vision models). Try another
+  one with the plain var `VISION_MODEL`.
 
 ## Why the chat lives here and not in the app
 
