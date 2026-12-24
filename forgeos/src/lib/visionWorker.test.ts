@@ -33,9 +33,18 @@ describe('meal scan endpoint', () => {
   });
 
   it('falls back to the next model when the first one fails', async () => {
-    const { body, AI } = await scan((m) => { if (m.includes('gemma')) throw new Error('gone'); return { description: JSON.stringify({ items: [{ name: 'banana', grams: 120 }] }) }; });
+    const { body, AI } = await scan((m) => { if (m.includes('gemma')) throw new Error('gone'); return { response: JSON.stringify({ items: [{ name: 'banana', grams: 120 }] }) }; });
     expect(AI.run).toHaveBeenCalledTimes(2);
     expect(body.items[0]).toMatchObject({ food: 'banana', grams: 120, calories: 107 });
+  });
+
+  it('gives up on a stuck model and asks the next one', async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = scan((m) => (m.includes('gemma') ? new Promise(() => {}) : chat({ is_food: true, items: [item()] })));
+      await vi.advanceTimersByTimeAsync(35_001);
+      expect((await pending).body.model).toContain('mistral');
+    } finally { vi.useRealTimers(); }
   });
 
   it('never invents a meal', async () => {
@@ -53,6 +62,12 @@ describe('believing the model', () => {
     expect(bestMatch('grilled eggplant')).not.toBe('egg');
     expect(bestMatch('two fried eggs')).toBe('fried egg');
     expect(bestMatch('Bryndzové halušky')).toBe('bryndzove halusky');
+  });
+  it('prices the dish, not what it comes with', () => {
+    expect(bestMatch('crepe with chocolate filling')).toBe('crepe');
+    expect(bestMatch('chocolate-filled crepe')).toBe('crepe');
+    expect(bestMatch('potato salad with mayonnaise')).toBe('potato salad with mayonnaise');
+    expect(bestMatch('mystery stew thing with rice')).not.toBe('rice');
   });
   it('drops impossible nutrition values', () => {
     expect(modelPer100(item({ kcal_100g: 900, fat_100g: 1 }))).toBeNull();

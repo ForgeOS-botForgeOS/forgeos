@@ -160,42 +160,46 @@ export default {
 // Llama vision models are not, so never add one here. A model that errors,
 // disappears or answers without JSON hands over to the next one.
 const VISION_MODELS = [
-  { id: '@cf/google/gemma-4-26b-a4b-it', kind: 'chat' },
-  { id: '@cf/llava-hf/llava-1.5-7b-hf', kind: 'llava' },
+  '@cf/google/gemma-4-26b-a4b-it',
+  '@cf/mistralai/mistral-small-3.1-24b-instruct',
 ];
+// Usually 5-20 s, but a busy model has taken over a minute. The app waits 65 s
+// (SCAN_TIMEOUT_MS), so a stuck model must leave time for the next one.
+const MODEL_TIMEOUT_MS = 35_000;
+
+function withTimeout(promise, ms) {
+  let timer;
+  const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`no answer in ${ms} ms`)), ms); });
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
+}
 
 async function askVision(env, shots, { system, prompt, schema, maxTokens = 2000 }) {
-  const models = env.VISION_MODEL ? [{ id: env.VISION_MODEL, kind: 'chat' }, ...VISION_MODELS] : VISION_MODELS;
+  const models = env.VISION_MODEL ? [env.VISION_MODEL, ...VISION_MODELS] : VISION_MODELS;
   for (const model of models) {
     try {
-      const data = parseReply(await env.AI.run(model.id, model.kind === 'chat'
-        ? {
-            messages: [
-              ...(system ? [{ role: 'system', content: system }] : []),
-              {
-                role: 'user',
-                // Photos before text: that is the order the model was trained on.
-                content: [
-                  ...shots.map((s) => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${s}`, detail: 'high' } })),
-                  { type: 'text', text: prompt },
-                ],
-              },
+      const data = parseReply(await withTimeout(env.AI.run(model, {
+        messages: [
+          ...(system ? [{ role: 'system', content: system }] : []),
+          {
+            role: 'user',
+            // Photos before text: that is the order the model was trained on.
+            content: [
+              ...shots.map((s) => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${s}`, detail: 'high' } })),
+              { type: 'text', text: prompt },
             ],
-            ...(schema ? { response_format: { type: 'json_schema', json_schema: { name: 'answer', schema } } } : {}),
-            chat_template_kwargs: { enable_thinking: false },
-            max_completion_tokens: maxTokens,
-            temperature: 0.2,
-          }
-        : {
-            prompt,
-            image: [...Uint8Array.from(atob(shots[0]), (c) => c.charCodeAt(0))],
-            max_tokens: 700,
-            temperature: 0.1,
-          }));
-      if (data) return { data, model: model.id };
-      console.log(`vision: ${model.id} gave no JSON`);
+          },
+        ],
+        ...(schema ? { response_format: { type: 'json_schema', json_schema: { name: 'answer', schema } } } : {}),
+        // Thinking made it 3x slower and dearer without naming foods better.
+        ...(model.includes('gemma') ? { chat_template_kwargs: { enable_thinking: false } } : {}),
+        max_completion_tokens: maxTokens,
+        max_tokens: maxTokens,
+        temperature: 0.2,
+      }), MODEL_TIMEOUT_MS));
+      if (data) return { data, model };
+      console.log(`vision: ${model} gave no JSON`);
     } catch (e) {
-      console.log(`vision: ${model.id} failed: ${e && e.message ? e.message : e}`);
+      console.log(`vision: ${model} failed: ${e && e.message ? e.message : e}`);
     }
   }
   return { data: null, model: '' };

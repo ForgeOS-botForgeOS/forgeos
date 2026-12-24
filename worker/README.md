@@ -5,7 +5,7 @@ neither needs a credit card.
 
 | Endpoint | What it does | Keys needed |
 | --- | --- | --- |
-| `POST /` | Vision: meal photos → foods, evidence, weight range and macros; cardio consoles → stats (Gemma 4 on Workers AI, LLaVA as fallback) | none |
+| `POST /` | Vision: meal photos → foods, evidence, weight range and macros; cardio consoles → stats (Gemma 4 on Workers AI, Mistral Small 3.1 as fallback) | none |
 | `POST /trainer` | "Talk to your trainer" chat | none, but better with one |
 
 The app finds both from a single env var, `VITE_VISION_API_URL` (the Worker's

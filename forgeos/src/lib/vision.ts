@@ -43,7 +43,7 @@ export async function scanCardio(file: File, source: CardioSource = 'machine'): 
 // The note is pasted into a model prompt, so it is trimmed to one plain line
 // of bounded length: braces and newlines would fight the JSON-only instruction
 // the prompt ends with.
-const SCAN_TIMEOUT_MS = 45_000;
+const SCAN_TIMEOUT_MS = 65_000;
 const MAX_NOTE_CHARS = 200;
 export function cleanNote(note?: string): string | undefined {
   const clean = String(note ?? '').replace(/[{}\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_NOTE_CHARS);
